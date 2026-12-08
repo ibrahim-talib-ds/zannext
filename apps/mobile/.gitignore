@@ -1,0 +1,87 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+.metadata
+
+# Android
+android/.gradle/
+android/captures/
+android/local.properties
+android/key.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/.idea/
+*.jks
+*.keystore
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/App.framework
+ios/Flutter/ephemeral/
+ios/Runner/GeneratedPluginRegistrant.*
+*.ipa
+
+# Web
+web/build/
+
+# Backups / temp
+*.bak
+*.broken*
+*.tmp
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets — NEVER commit these
+.env
+*.env.local
+secret*.json
+
+# Node.js (Firebase Functions)
+functions/node_modules/
+functions/.env
+node_modules/
+
+# Dart backup files (our patches create many)
+*.dart.bak*
+*.dart.broken*
+
+# DB dumps (contain real data)
+*.dump
+migration/*.dump
+
+# Secrets
+.env
+.env.*
+firebase-keys/
+**/service-account.json
+
+# Archive / backup folders
+*_backup_*/
+flutter_backup_*/
+zannext_backend_backup_*/
+
+# Nested venvs (migration folder has its own)
+**/.venv/
+**/venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.env
+**/.env.*
+
+# DB dumps (production data)
+*.dump
+**/*.dump
