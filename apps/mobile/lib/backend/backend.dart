@@ -50,12 +50,107 @@ Future<int> queryUsersRecordCount({dynamic queryBuilder, int limit = -1}) async 
 Stream<List<UsersRecord>> queryUsersRecord({dynamic queryBuilder, int limit = -1, bool singleRecord = false}) => Stream.value(const []);
 Future<List<UsersRecord>> queryUsersRecordOnce({dynamic queryBuilder, int limit = -1, bool singleRecord = false}) async => const [];
 
+/// Minimal adapter for the remaining FlutterFlow inventory query call sites.
+/// All reads are served by ProductRepository (FastAPI/PostgreSQL), never Firestore.
+class _LegacyProductQuery {
+  final Map<String, dynamic> equalities = {};
+  String? orderField;
+  bool descending = false;
+
+  _LegacyProductQuery where(
+    String field, {
+    Object? isEqualTo,
+    Object? isNotEqualTo,
+  }) {
+    if (isEqualTo != null) equalities[field] = isEqualTo;
+    if (isNotEqualTo != null) equalities['!$field'] = isNotEqualTo;
+    return this;
+  }
+
+  _LegacyProductQuery orderBy(String field, {bool descending = false}) {
+    orderField = field;
+    this.descending = descending;
+    return this;
+  }
+}
+
+Future<List<InventoryRecord>> _loadInventoryRecords({
+  dynamic queryBuilder,
+  String? filterCategory,
+  String? filterMainCategory,
+  String? filterSubcategory,
+  String? filterSeller,
+  bool? filterBoosted,
+  bool? filterNewIn,
+  bool? filterTopSelling,
+  bool? filterAllProducts,
+  bool? filterDeal,
+  bool? filterAvailable,
+  int limit = -1,
+  bool singleRecord = false,
+}) async {
+  final query = _LegacyProductQuery();
+  if (queryBuilder != null) {
+    queryBuilder(query);
+  }
+
+  final needsLocalFiltering =
+      filterAllProducts != null ||
+      query.equalities.containsKey('all_products') ||
+      filterAvailable != null;
+  final fetchLimit = needsLocalFiltering || limit <= 0 ? 200 : limit.clamp(1, 200);
+  final products = await ProductRepository.list(
+    category: filterCategory ??
+        (query.equalities['category'] ?? query.equalities['categories']) as String?,
+    mainCategory: filterMainCategory ?? query.equalities['main_category'] as String?,
+    sellerId: filterSeller ?? query.equalities['seller_id'] as String?,
+    boosted: filterBoosted ?? query.equalities['boosted'] as bool?,
+    newIn: filterNewIn ?? query.equalities['new_in'] as bool?,
+    topSelling: filterTopSelling ?? query.equalities['top_selling'] as bool?,
+    limit: fetchLimit,
+  );
+
+  var filtered = products;
+  final allProducts = filterAllProducts ?? query.equalities['all_products'] as bool?;
+  if (allProducts != null) {
+    filtered = filtered.where((product) => product.allProducts == allProducts).toList();
+  }
+  if (filterAvailable != null) {
+    filtered = filtered.where((product) => (product.stock > 0) == filterAvailable).toList();
+  }
+
+  switch (query.orderField) {
+    case 'view_count':
+      filtered.sort((a, b) => query.descending
+          ? b.viewCount.compareTo(a.viewCount)
+          : a.viewCount.compareTo(b.viewCount));
+      break;
+    case 'created_at':
+      filtered.sort((a, b) {
+        final left = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final right = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return query.descending ? right.compareTo(left) : left.compareTo(right);
+      });
+      break;
+  }
+
+  final limited = limit > 0 ? filtered.take(limit) : filtered;
+  final result = singleRecord ? limited.take(1) : limited;
+  return result.map(InventoryRecord.fromProduct).toList();
+}
+
 Future<int> queryInventoryRecordCount({
   dynamic queryBuilder,
   String? filterCategory,
   String? filterSeller,
   int limit = -1,
-}) async => 0;
+}) async => (await _loadInventoryRecords(
+      queryBuilder: queryBuilder,
+      filterCategory: filterCategory,
+      filterSeller: filterSeller,
+      limit: limit,
+    )).length;
+
 Stream<List<InventoryRecord>> queryInventoryRecord({
   dynamic queryBuilder,
   String? filterCategory,
@@ -70,7 +165,22 @@ Stream<List<InventoryRecord>> queryInventoryRecord({
   bool? filterAvailable,
   int limit = -1,
   bool singleRecord = false,
-}) => Stream.value(const <InventoryRecord>[]);
+}) => Stream.fromFuture(_loadInventoryRecords(
+      queryBuilder: queryBuilder,
+      filterCategory: filterCategory,
+      filterMainCategory: filterMainCategory,
+      filterSubcategory: filterSubcategory,
+      filterSeller: filterSeller,
+      filterBoosted: filterBoosted,
+      filterNewIn: filterNewIn,
+      filterTopSelling: filterTopSelling,
+      filterAllProducts: filterAllProducts,
+      filterDeal: filterDeal,
+      filterAvailable: filterAvailable,
+      limit: limit,
+      singleRecord: singleRecord,
+    ));
+
 Future<List<InventoryRecord>> queryInventoryRecordOnce({
   dynamic queryBuilder,
   String? filterCategory,
@@ -81,7 +191,17 @@ Future<List<InventoryRecord>> queryInventoryRecordOnce({
   bool? filterTopSelling,
   int limit = -1,
   bool singleRecord = false,
-}) async => const <InventoryRecord>[];
+}) => _loadInventoryRecords(
+      queryBuilder: queryBuilder,
+      filterCategory: filterCategory,
+      filterMainCategory: filterMainCategory,
+      filterSeller: filterSeller,
+      filterBoosted: filterBoosted,
+      filterNewIn: filterNewIn,
+      filterTopSelling: filterTopSelling,
+      limit: limit,
+      singleRecord: singleRecord,
+    );
 
 Future<int> queryNotificationsRecordCount({dynamic queryBuilder, int limit = -1}) async => 0;
 Stream<List<NotificationsRecord>> queryNotificationsRecord({dynamic queryBuilder, int limit = -1, bool singleRecord = false}) => Stream.value(const []);

@@ -530,10 +530,10 @@ extension StatefulWidgetExtensions on State<StatefulWidget> {
   }
 }
 
+/// Routes web image requests through the allowlisted Firebase image proxy.
+/// Native platforms load the source URL directly.
 String getCORSProxyUrl(String path) {
-  if (!kIsWeb) {
-    return path;
-  }
+  if (!kIsWeb) return path;
   const proxyUrl =
       'https://us-central1-zannext-f6ff1.cloudfunctions.net/corsProxy?url=';
   return '$proxyUrl${Uri.encodeComponent(path)}';

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = 15
     REFRESH_TOKEN_DAYS: int = 30
     RESEND_API_KEY: str | None = None
+    PUBLIC_WEB_URL: str = "http://localhost:8080"
+    CORS_ALLOWED_ORIGINS: str = ""
 
     DB_HOST: str = "localhost"
     DB_PORT: int = 5432

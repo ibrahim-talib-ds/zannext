@@ -7,6 +7,7 @@ import '/utils/responsive.dart';
 import '/backend/backend.dart';
 import '/models/category_config.dart';
 import '/repositories/category_repository.dart';
+import '/repositories/notification_repository.dart';
 import '/location_modal/location_modal_widget.dart';
 import '/flutter_flow/flutter_flow_animations.dart';
 import '/flutter_flow/flutter_flow_icon_button.dart';
@@ -28,6 +29,7 @@ import 'package:provider/provider.dart';
 
 import 'home_model.dart';
 import '/repositories/address_repository.dart';
+import '/services/api_client.dart' as zannext_api;
 import '/models/address.dart';
 import '/components/shimmer.dart';
 export 'home_model.dart';
@@ -72,11 +74,15 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
       logFirebaseEvent('HOME_PAGE_Home_ON_INIT_STATE');
       logFirebaseEvent('Home_backend_call');
 
-      if (currentUserReference != null) {
-        await currentUserReference!.update(createUsersRecordData(
-          isOnline: true,
-          lastActive: getCurrentTimestamp,
-        ));
+      if (currentUserUid.isNotEmpty) {
+        try {
+          await zannext_api.ApiClient.patch(
+            '/users/$currentUserUid',
+            body: {'is_online': true},
+          );
+        } catch (_) {
+          // Presence is best-effort; it must never prevent the home screen loading.
+        }
       }
     });
 
@@ -724,14 +730,11 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                   ),
 
                   // Notification button — only for signed-in users
-                  if (currentUserReference != null)
-                    StreamBuilder<List<NotificationsRecord>>(
-                      stream: queryNotificationsRecord(
-                        queryBuilder: (notificationsRecord) =>
-                            notificationsRecord
-                                .where('user_ref',
-                                    isEqualTo: currentUserReference)
-                                .where('is_read', isEqualTo: false),
+                  if (currentUserUid.isNotEmpty)
+                    FutureBuilder(
+                      future: NotificationRepository.listForUser(
+                        currentUserUid,
+                        unreadOnly: true,
                       ),
                       builder: (context, snapshot) {
                         final count = snapshot.data?.length ?? 0;

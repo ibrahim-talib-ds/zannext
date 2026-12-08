@@ -55,31 +55,59 @@ The desktop web experience also needs a deliberate responsive design pass. The c
 | WEB-04 | Medium | SEO / metadata | The web page declares `noindex`, and title/description/social metadata still says “Built with FlutterFlow” and uses a FlutterFlow preview image. The PWA description says “A new Flutter project.” | `apps/mobile/web/index.html`, `web/manifest.json`. Replace with ZanNext product messaging and intended SEO/indexing settings before public launch. |
 | REL-01 | Medium | App identifiers | Android and iOS use `com.ZanNext.Company` as the application/bundle identifier. | `android/app/build.gradle` and `ios/Runner.xcodeproj/project.pbxproj`. Confirm the intended permanent reverse-domain identifier before store release; changing it later is disruptive. |
 | REL-02 | Medium | Backend automation | No backend CI workflow or backend test suite is present. Only Flutter build/deploy workflows were found. | `apps/mobile/.github/workflows/`; no root/backend workflow. Add Python lint, tests, migration checks and build verification. |
-| CODE-01 | Medium | Review notification | Review creation contains a copied support-notification block that references variables not defined in that handler; the exception is swallowed. | `services/api/main.py` immediately after the review insert. Remove the dead block and implement a deliberate review notification if required. |
+| CODE-01 | Medium | Review notification | Review creation contains a copied support-notification block that references variables not defined in that handler; the exception is swallowed. | `services/api/main.py` immediately after the review insert. Fixed 2026-12-08: removed the copied support handler, require a delivered purchase, block self/duplicate reviews, and send a best-effort seller notification. |
 | CODE-02 | Medium | Flutter lint | `flutter analyze --no-pub` reported 699 info-level lint issues, including production `print`, generated naming conventions and layout-style notices. No analyzer error/warning diagnostics were present in the captured output, but the command exits non-zero because of the info-level findings. | `apps/mobile/lib/**`. Triage generated-code noise separately from hand-written code and set a realistic lint baseline. |
 
 ## Configuration and deployment observations
 
-- The local API is currently healthy: `/health` returned HTTP 200 and OpenAPI exposed 62 paths.
-- `flutter build web --release --no-pub` completed successfully. The Flutter widget test still fails, and `flutter analyze` reports 699 info-level diagnostics.
+- The local API is currently healthy: `/health` returned HTTP 200 and OpenAPI exposed 60 paths after the duplicate development-password routes were removed.
+- The Flutter app has three passing widget tests (bootstrap, desktop navigation, and disabled card-entry screens). `flutter build web --release --no-pub` completed successfully after the responsive-shell and payment-screen changes. `flutter analyze` reports approximately 699 info-level diagnostics; no error or warning diagnostics were found in the latest targeted analysis of changed files.
 - Python `compileall` passed.
 - PostgreSQL 17.6 is reachable. The live database contains 16 public tables, 24 foreign keys and 43 indexes.
-- The API dependency file pins Python package versions, which is good; it does not include a test framework.
+- The API dependency file pins Python package versions; `requirements-dev.txt` adds the HTTP test client, and the regression suite uses Python `unittest` (11 tests currently pass).
 - The Google Maps browser key is embedded in `apps/mobile/web/index.html`. Browser keys are visible by design, but the key must be restricted by allowed HTTP referrers and enabled APIs in Google Cloud. The Stripe publishable key is also client-side; that is expected. Never place Stripe secret keys in Flutter code.
 - The database password was moved out of `db.py` into the ignored local `.env`. Rotate it before production because it was previously hardcoded in local source. A scan of the preserved Git histories did not find a matching tracked database credential.
-- Firebase client configuration files are present in the Flutter repo. These are client identifiers, not server secrets by themselves; the security boundary is the Firebase rules and API restrictions.
+- Firebase client configuration files are present in the Flutter repo. These are client identifiers, not server secrets by themselves. Active Firestore rules now deny client access; Firebase rules/function deployment remains pending.
 
 ## Recommended remediation order
 
-1. **Secure data access immediately:** authenticate and enforce ownership for every private API read route; remove/gate the dev password endpoint; restrict notification creation; enforce suspended-account checks.
-2. **Close legacy Firebase exposure:** verify deployed Firestore rules, replace permissive rules, disable the arbitrary URL proxy, and consolidate Firebase deployment configuration. Rotate the old Stripe test key and the old database password.
-3. **Make commerce server-authoritative:** derive order price/product/seller from PostgreSQL, validate inventory and status transitions, decide cart scope, and implement or explicitly defer payment processing.
-4. **Finish API migration:** replace Firestore reference calls and empty compatibility query stubs with repository/API calls; test each affected screen.
-5. **Repair authentication lifecycle:** reset links, email verification, password policy, refresh-token lookup and login throttling.
-6. **Establish reliable tests and migrations:** fix the Flutter test bootstrap, add backend tests and CI, and reconcile the live schema with versioned migrations.
-7. **Build the desktop web experience:** add desktop navigation, audit all main screens at phone/tablet/desktop breakpoints, configure HTTPS API endpoints and replace placeholder SEO metadata.
+1. **Security baseline:** first-wave API authentication, ownership, notification, suspended-account, rate-limit, and order-authorization fixes are in place. Rotate the old database credential and review historical Git objects before public release.
+2. **Close legacy Firebase exposure:** active rules and the allowlisted image proxy are corrected in source, and deployment configuration is consolidated. Deploy only after verifying the Firebase project and allowed origins; rotate any historical Stripe secret.
+3. **Commerce:** order creation, stock reservation, cancellation restoration, and role-specific status transitions are server-authoritative. Cart support and a real payment provider remain open; checkout is currently cash-on-delivery only.
+4. **Finish API migration:** the active user, inventory, and notification call sites identified in this pass now use API repositories. Remaining unused compatibility stubs and all other screens still need a full call-site audit.
+5. **Authentication lifecycle:** reset-link contract is fixed. Email verification, refresh-token lifecycle hardening, and account-recovery monitoring remain.
+6. **Tests and migrations:** app test bootstrap, three widget tests, 11 API regression tests, and CI workflows are in place. Add integration/e2e coverage and reconcile the live schema with versioned migrations.
+7. **Desktop web:** a NavigationRail and centered content frame are in place. Audit all major screens at phone/tablet/desktop breakpoints, configure production HTTPS API origins, and replace placeholder SEO metadata.
 8. **Refactor safely:** split the large FastAPI module and remove duplicated/obsolete Firebase and FlutterFlow code only after the corresponding feature is verified on the API-backed path.
 
 ## Important safety rule
 
-Do not run destructive database migrations, delete Firebase projects, remove Firebase configuration, or bulk-delete legacy FlutterFlow code until a verified backup exists and the active runtime dependencies are known. The old GitHub repositories (`zan-next-app` and `zannext-backend`) are archived, not deleted; the unified repository is the active source of truth.
+Do not run destructive database migrations, delete Firebase projects, remove Firebase configuration, or bulk-delete legacy FlutterFlow code until a verified backup exists and the active runtime dependencies are known. The old GitHub repositories (`zan-next-app` and `zannext-backend`) remain as historical backups and have not been deleted or archived yet; the unified `zannext` repository is the active source of truth.
+
+
+## Remediation log — 2026-12-08
+
+The following first-wave fixes have been applied locally and are being prepared for the unified repository:
+
+- **SEC-01:** Added JWT requirements to private user/order/chat/notification/wishlist/address/support/search-history reads. User-scoped list routes now reject a different `user_id`; order/chat/message/support detail routes verify participant ownership. `/users/{id}` returns only a limited public profile to other signed-in users and keeps email/phone/admin fields private.
+- **SEC-02:** Removed both duplicate unauthenticated `/auth/dev-set-password` registrations. OpenAPI no longer advertises the route.
+- **API-05:** Direct notification creation is now admin-only. The internal notification route requires an order ID and verifies that both caller and target are order participants.
+- **API-06:** Suspended accounts are now rejected at login and by the current-user dependency.
+- **API-07:** Public product list/search/detail now expose active products only; product detail uses an explicit field list rather than `SELECT *`.
+- **API-10:** Review creation now requires a delivered order, prevents seller self-reviews and duplicate reviews, validates message length, and sends a best-effort notification to the seller.
+- **API-08:** Activated SlowAPI globally (300 requests/minute) and added per-IP limits to signup/login/reset routes (5/minute) and reset-token verification (10/minute). New and reset passwords now require at least eight characters.
+- **API-01 / API-02:** Order creation now derives seller, name, price and images from a locked PostgreSQL product row, checks active status and stock, and reserves one unit. Status changes use buyer/seller/admin-specific transitions; cancellation restores the reserved unit. General order updates no longer accept client-controlled price, status or status history.
+- **Notifications:** Replaced the accidental `/notifications/read-all` report-deletion handler with a user-scoped mark-all-read operation. The Buy Now client now sends only the product ID and buyer delivery details; it no longer supplies authoritative order price or seller data.
+- Added backend authorization regression tests using `unittest`; all 13 pass in the local environment.
+
+
+- **SEC-03:** The active Firestore rules file now denies all client reads/writes. The old permissive rules and duplicate Firebase deployment config have been moved to `docs/legacy/` and are not referenced by the active config. This is a source change; it still needs a deliberate Firebase rules deployment.
+- **SEC-05:** Replaced the unrestricted proxy with one active `corsProxy` function that permits only known image CDN hosts, validates and pins public DNS addresses, rejects redirects/non-image responses, limits payloads to 5 MiB, and applies request timeouts and bounded instances. The function source passes `node --check`; Firebase deployment is not yet performed.
+- **API-09 / WEB-03:** Password reset URLs now use `PUBLIC_WEB_URL` and the `mode=resetPassword&oobCode=...` contract expected by Flutter. Flutter API URLs use `ZANNEXT_API_BASE_URL`; browser CORS origins are configurable with `CORS_ALLOWED_ORIGINS`.
+- **APP-01 / APP-02:** Removed the two active Firestore-style user reference calls. Seller form defaults and home presence now use the API. Remaining inventory query call sites use a ProductRepository adapter; the home notification badge uses NotificationRepository.
+- **APP-04:** Replaced card-number/expiry/CVV collection screens with an informational payment-method screen. Cash on delivery is the only active checkout method until a server-authoritative payment provider is integrated. The old Stripe Functions are retained under `docs/legacy/firebase-functions/` and are not deployed by the active Firebase config.
+- **APP-05 / SEC-03:** Consolidated Firebase deployment to the single `apps/mobile/firebase.json` and `apps/mobile/functions/` codebase. The nested Firebase config and nested function package are archived under `docs/legacy/`.
+- **WEB-01:** Added a persistent NavigationRail for tablet-landscape and desktop widths, kept the bottom navigation for smaller screens, and capped the main content frame at 1440 px. A responsive screen-by-screen audit remains necessary.
+- Added an API CI workflow and a Flutter Web CI workflow. The API suite now contains 13 passing tests; Flutter tests now cover app bootstrap, desktop navigation, and disabled card-entry screens.
+
+These changes are code-level remediations, not proof of production safety. The local systemd API service has been restarted and health-checked with the fixes active. Firebase rules deployment, Stripe key rotation, cart implementation, full payment integration, schema migrations, broad test coverage, SEO metadata, and the full desktop web UX remain open items.

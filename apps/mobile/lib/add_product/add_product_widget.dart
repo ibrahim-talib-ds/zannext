@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '/auth/firebase_auth/auth_util.dart';
+import '/repositories/user_repository.dart';
 import '/backend/backend.dart';
 import '/services/api_client.dart' as zannext_api;
 import '/flutter_flow/flutter_flow_icon_button.dart';
@@ -150,32 +151,34 @@ class _AddProductWidgetState extends State<AddProductWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
   }
 
-  /// Pre-fill last-used location + contacts from user doc.
+  /// Pre-fill seller location and contact details from the API profile.
   Future<void> _loadSellerDefaults() async {
-    if (currentUserReference == null) return;
+    if (currentUserUid.isEmpty) return;
     try {
-      final doc = await currentUserReference!.get();
-      final data = doc.data() as Map<String, dynamic>? ?? const {};
+      final seller = await UserRepository.get(currentUserUid);
       if (!mounted) return;
 
-      final savedLocation = (data['last_location'] ?? '').toString();
-      final savedWhatsApp = (data['last_whatsapp'] ?? '').toString();
-      final savedCall = (data['last_call'] ?? data['phone_number'] ?? '').toString();
+      final savedLocation = [seller.district, seller.city]
+          .whereType<String>()
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .join(', ');
+      final savedPhone = (seller.phoneNumber ?? '').trim();
 
       safeSetState(() {
-        if (savedLocation.isNotEmpty &&
-            _model.locationController!.text.isEmpty) {
+        if (savedLocation.isNotEmpty && _model.locationController!.text.isEmpty) {
           _model.locationController!.text = savedLocation;
         }
-        if (savedWhatsApp.isNotEmpty &&
-            _model.whatsappController!.text.isEmpty) {
-          _model.whatsappController!.text = savedWhatsApp;
+        if (savedPhone.isNotEmpty && _model.whatsappController!.text.isEmpty) {
+          _model.whatsappController!.text = savedPhone;
         }
-        if (savedCall.isNotEmpty && _model.callController!.text.isEmpty) {
-          _model.callController!.text = savedCall;
+        if (savedPhone.isNotEmpty && _model.callController!.text.isEmpty) {
+          _model.callController!.text = savedPhone;
         }
       });
-    } catch (_) {}
+    } catch (_) {
+      // Seller defaults are optional; the form remains editable if profile fetch fails.
+    }
   }
 
   @override

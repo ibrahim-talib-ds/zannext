@@ -61,3 +61,6 @@ flutter_backup_*/
 *.sqlite
 *.sqlite3
 *.db
+
+# Firebase CLI local cache
+.firebase/

@@ -43,7 +43,8 @@ cd services/api
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# Configure local environment variables before starting the API.
+cp .env.example .env
+# Edit .env with local database and JWT settings before starting the API.
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -54,10 +55,10 @@ The local workstation currently runs the API through the `local-zannext-backend`
 ```bash
 cd apps/mobile
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome --dart-define=ZANNEXT_API_BASE_URL=http://localhost:8000
 ```
 
-For Android, use an emulator or device and configure the API base URL for that device's network route. `localhost` inside an Android emulator is not the same host as the workstation.
+For Android emulators, use `--dart-define=ZANNEXT_API_BASE_URL=http://10.0.2.2:8000`; physical devices need the workstation's reachable LAN address. For production web, build with the HTTPS API origin using `--dart-define=ZANNEXT_API_BASE_URL=https://<your-api-domain>`.
 
 ## Documentation
 

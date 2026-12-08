@@ -39,13 +39,16 @@ def get_current_user(authorization: str | None = Header(default=None)) -> dict:
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT id, email, display_name, phone_number, photo_url, "
-            "is_admin, is_online, city, district, created_at "
+            "is_admin, is_online, city, district, created_at, "
+            "COALESCE(is_suspended, FALSE) AS is_suspended "
             "FROM users WHERE id = %s",
             (user_id,),
         )
         user = cur.fetchone()
         if not user:
             raise HTTPException(status_code=401, detail="user not found")
+        if user.get("is_suspended"):
+            raise HTTPException(status_code=403, detail="account suspended")
 
     return user
 
@@ -59,3 +62,10 @@ def require_admin(user: dict = None) -> dict:
     if not user or not user.get("is_admin"):
         raise HTTPException(status_code=403, detail="admin only")
     return user
+
+
+def get_optional_user(authorization: str | None = Header(default=None)) -> dict | None:
+    """Return an authenticated user when a bearer token is supplied; allow anonymous public reads."""
+    if not authorization:
+        return None
+    return get_current_user(authorization)

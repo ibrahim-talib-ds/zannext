@@ -27,7 +27,10 @@ class ApiClient {
   // Android emu:  http://10.0.2.2:8000           (Android emulator to host)
   // Physical:     http://192.168.x.x:8000        (your LAN IP)
   // Production:   https://api.zannext.com        (later)
-  static const String baseUrl = 'http://localhost:8000';
+  static const String baseUrl = String.fromEnvironment(
+    'ZANNEXT_API_BASE_URL',
+    defaultValue: 'http://localhost:8000',
+  );
 
   static const _storage = FlutterSecureStorage();
   static const _kAccessToken = 'zannext_access_token';

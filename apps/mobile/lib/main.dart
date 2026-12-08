@@ -249,58 +249,171 @@ class _NavBarPageState extends State<NavBarPage> {
     final currentIndex = tabs.keys.toList().indexOf(_currentPageName);
 
     final body = _currentPage ?? tabs[_currentPageName];
+    final width = MediaQuery.sizeOf(context).width;
+    final showDesktopRail = width >= 768;
+    final extendedRail = width >= 1024;
+    final selectedIndex = currentIndex < 0 ? 0 : currentIndex;
+
+    void onTabTap(int index) {
+      final key = tabs.keys.toList()[index];
+      // Creating an ad is a route so it retains a back action.
+      if (key == 'Add') {
+        context.pushNamed(SelectAdWidget.routeName);
+        return;
+      }
+      safeSetState(() {
+        _currentPage = null;
+        _currentPageName = key;
+      });
+    }
+
+    final pageSwitcher = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.02),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.topCenter,
+        children: <Widget>[
+          ...previousChildren,
+          if (currentChild != null) currentChild,
+        ],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey<String>(_currentPageName),
+        child: body ?? const SizedBox.shrink(),
+      ),
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: !widget.disableResizeToAvoidBottomInset,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        reverseDuration: const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          // Fade + subtle rise for a Material-3 "top-level destination" feel
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.02),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
+      body: Row(
+        children: [
+          if (showDesktopRail) ...[
+            _DesktopNavigationRail(
+              currentIndex: selectedIndex,
+              extended: extendedRail,
+              onTap: onTabTap,
             ),
-          );
-        },
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          alignment: Alignment.topCenter,
-          children: <Widget>[
-            ...previousChildren,
-            if (currentChild != null) currentChild,
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: FlutterFlowTheme.of(context).alternate.withOpacity(0.45),
+            ),
           ],
-        ),
-        child: KeyedSubtree(
-          key: ValueKey<String>(_currentPageName),
-          child: body ?? const SizedBox.shrink(),
-        ),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1440),
+                child: SizedBox.expand(child: pageSwitcher),
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: _BottomNavBar(
-        currentIndex: currentIndex < 0 ? 0 : currentIndex,
-        onTap: (i) {
-          final key = tabs.keys.toList()[i];
-          // The 'Add' tab should push a route, not switch in-place,
-          // so that the user lands on the create-ad screen with a back button.
-          if (key == 'Add') {
-            context.pushNamed(SelectAdWidget.routeName);
-            return;
-          }
-          safeSetState(() {
-            _currentPage = null;
-            _currentPageName = key;
-          });
-        },
+        currentIndex: selectedIndex,
+        onTap: onTabTap,
+      ),
+    );
+  }
+}
+
+// ============================================================
+// DESKTOP / TABLET NAVIGATION RAIL
+// ============================================================
+
+class _DesktopNavigationRail extends StatelessWidget {
+  const _DesktopNavigationRail({
+    required this.currentIndex,
+    required this.extended,
+    required this.onTap,
+  });
+
+  final int currentIndex;
+  final bool extended;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = FlutterFlowTheme.of(context);
+    return SafeArea(
+      child: NavigationRail(
+        backgroundColor: theme.secondaryBackground,
+        selectedIndex: currentIndex,
+        onDestinationSelected: onTap,
+        extended: extended,
+        minWidth: 76,
+        minExtendedWidth: 224,
+        groupAlignment: -1,
+        labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+        indicatorColor: theme.primary.withOpacity(0.12),
+        selectedIconTheme: IconThemeData(color: theme.primary, size: 23),
+        unselectedIconTheme: IconThemeData(color: theme.secondaryText, size: 22),
+        leading: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(extended ? 16 : 0, 20, extended ? 16 : 0, 28),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shopping_bag_rounded, color: theme.primary, size: 28),
+              if (extended) ...[
+                const SizedBox(width: 10),
+                Text(
+                  'ZanNext',
+                  style: TextStyle(
+                    color: theme.primaryText,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        destinations: const [
+          NavigationRailDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: Text('Home'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.bookmark_border_rounded),
+            selectedIcon: Icon(Icons.bookmark_rounded),
+            label: Text('Saved'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.add_circle_outline_rounded),
+            selectedIcon: Icon(Icons.add_circle_rounded),
+            label: Text('Post ad'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.chat_bubble_outline_rounded),
+            selectedIcon: Icon(Icons.chat_bubble_rounded),
+            label: Text('Messages'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: Text('Profile'),
+          ),
+        ],
       ),
     );
   }

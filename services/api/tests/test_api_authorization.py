@@ -1,0 +1,235 @@
+"""Regression tests for private API routes and user-scoped access."""
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from deps import get_current_user, get_optional_user
+from main import (
+    OrderCreate,
+    OrderUpdate,
+    ReviewCreate,
+    _allowed_next_order_statuses,
+    app,
+    create_review,
+)
+
+
+class ApiAuthorizationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(app)
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_private_reads_require_authentication(self):
+        requests = [
+            ("GET", "/users"),
+            ("GET", "/users/another-user"),
+            ("GET", "/orders?user_id=another-user"),
+            ("GET", "/orders/order-id"),
+            ("GET", "/chats?user_id=another-user"),
+            ("GET", "/chats/chat-id"),
+            ("GET", "/chats/chat-id/messages"),
+            ("GET", "/notifications?user_id=another-user"),
+            ("GET", "/notifications/notification-id"),
+            ("GET", "/wishlist?user_id=another-user"),
+            ("GET", "/addresses?user_id=another-user"),
+            ("GET", "/support?user_id=another-user"),
+            ("GET", "/support/thread-id/messages"),
+            ("GET", "/search/history?user_id=another-user"),
+            ("POST", "/orders"),
+            ("POST", "/products/product-id/reviews"),
+            ("POST", "/notifications/read-all"),
+            ("POST", "/notifications"),
+            ("POST", "/internal/notify"),
+        ]
+        for method, path in requests:
+            with self.subTest(method=method, path=path):
+                response = self.client.request(method, path, json={} if method == "POST" else None)
+                self.assertEqual(response.status_code, 401, response.text)
+
+    def test_dev_password_endpoint_is_removed(self):
+        response = self.client.post(
+            "/auth/dev-set-password",
+            json={"email": "nobody@example.invalid", "new_password": "not-a-real-password"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("dev-set-password", self.client.get("/openapi.json").text)
+
+    def test_non_admin_cannot_list_all_users_or_create_arbitrary_notifications(self):
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "test-user", "is_admin": False, "display_name": "Test User"
+        }
+        self.assertEqual(self.client.get("/users").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/notifications",
+                json={"user_id": "another-user", "title": "test", "body": "test"},
+            ).status_code,
+            403,
+        )
+
+    def test_user_scoped_list_routes_reject_other_user_ids(self):
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "test-user", "is_admin": False, "display_name": "Test User"
+        }
+        paths = [
+            "/orders?user_id=another-user",
+            "/chats?user_id=another-user",
+            "/notifications?user_id=another-user",
+            "/wishlist?user_id=another-user",
+            "/addresses?user_id=another-user",
+            "/support?user_id=another-user",
+            "/search/history?user_id=another-user",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_health_endpoint_remains_public(self):
+        self.assertEqual(self.client.get("/health").status_code, 200)
+
+    def test_optional_user_allows_anonymous_public_requests(self):
+        self.assertIsNone(get_optional_user(None))
+
+    def test_suspended_user_is_rejected_by_current_user_dependency(self):
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, *_args):
+                pass
+
+            def fetchone(self):
+                return {"id": "suspended-user", "is_admin": False, "is_suspended": True}
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        with patch("deps.decode_access_token", return_value={"type": "access", "sub": "suspended-user"}), \
+             patch("deps.get_conn", return_value=FakeConnection()):
+            with self.assertRaises(HTTPException) as raised:
+                get_current_user("Bearer test-token")
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_order_payload_excludes_client_authoritative_fields(self):
+        order = OrderCreate(
+            product_id="product-1",
+            buyer_phone="992900000000",
+            address="Dushanbe",
+            seller_id="other-seller",
+            price=0.01,
+            product_name="untrusted name",
+        )
+        self.assertEqual(set(OrderCreate.model_fields), {"product_id", "buyer_phone", "address", "buyer_notes"})
+        self.assertFalse(hasattr(order, "price"))
+        self.assertFalse(hasattr(order, "seller_id"))
+        self.assertEqual(set(OrderUpdate.model_fields), {"buyer_notes", "address"})
+
+    def test_order_status_transitions_are_role_specific(self):
+        order = {"buyer_id": "buyer-1", "seller_id": "seller-1"}
+        seller = {"id": "seller-1", "is_admin": False}
+        buyer = {"id": "buyer-1", "is_admin": False}
+        self.assertEqual(_allowed_next_order_statuses("pending", seller, order), {"confirmed", "cancelled"})
+        self.assertEqual(_allowed_next_order_statuses("shipped", buyer, order), {"delivered"})
+        self.assertEqual(_allowed_next_order_statuses("pending", buyer, order), {"cancelled"})
+        with self.assertRaises(HTTPException) as raised:
+            _allowed_next_order_statuses("pending", {"id": "other-user", "is_admin": False}, order)
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_global_rate_limit_middleware_is_registered(self):
+        self.assertTrue(any(item.cls.__name__ == "SlowAPIMiddleware" for item in app.user_middleware))
+
+    def test_notifications_read_all_is_not_a_report_deletion_alias(self):
+        operation = app.openapi()["paths"]["/notifications/read-all"]["post"]
+        parameter_names = {parameter["name"] for parameter in operation.get("parameters", [])}
+        self.assertNotIn("report_id", parameter_names)
+
+    def test_review_requires_a_delivered_order(self):
+        class FakeCursor:
+            def __init__(self):
+                self.results = [
+                    {"id": "product-1", "seller_id": "seller-1"},
+                    None,
+                ]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, *_args):
+                pass
+
+            def fetchone(self):
+                return self.results.pop(0)
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        with patch("main.get_conn", return_value=FakeConnection()):
+            with self.assertRaises(HTTPException) as raised:
+                create_review(
+                    "product-1",
+                    ReviewCreate(rating=5, message="Good product"),
+                    {"id": "buyer-1", "display_name": "Buyer"},
+                )
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_seller_cannot_review_own_product(self):
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, *_args):
+                pass
+
+            def fetchone(self):
+                return {"id": "product-1", "seller_id": "seller-1"}
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        with patch("main.get_conn", return_value=FakeConnection()):
+            with self.assertRaises(HTTPException) as raised:
+                create_review(
+                    "product-1",
+                    ReviewCreate(rating=5),
+                    {"id": "seller-1", "display_name": "Seller"},
+                )
+        self.assertEqual(raised.exception.status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

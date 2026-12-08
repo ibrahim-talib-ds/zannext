@@ -28,6 +28,7 @@ cd services/api
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
 # Edit .env with real local values before starting the service.
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
@@ -42,12 +43,16 @@ cd apps/mobile
 flutter pub get
 flutter analyze
 flutter test
-flutter run -d chrome
+flutter run -d chrome --dart-define=ZANNEXT_API_BASE_URL=http://localhost:8000
+
+# Backend API tests
+cd ../../services/api
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 For a desktop browser, use Chrome or `flutter run -d web-server --web-port 8080`. The workstation Android SDK is configured at `/home/ibrahim/Android/Sdk`; run `flutter doctor --android-licenses` if Android licenses remain outstanding.
 
-The API base URL currently has a source-level default in `apps/mobile/lib/services/api_client.dart`. Android emulators and physical devices need a host address reachable from that device. A later environment-configuration task should provide separate development, staging and production API endpoints.
+The Flutter API URL is controlled by `ZANNEXT_API_BASE_URL` at build time. Examples: `flutter run -d chrome --dart-define=ZANNEXT_API_BASE_URL=http://localhost:8000`, Android emulator `--dart-define=ZANNEXT_API_BASE_URL=http://10.0.2.2:8000`, and production `flutter build web --release --dart-define=ZANNEXT_API_BASE_URL=https://api.example.com`. Configure `PUBLIC_WEB_URL` and comma-separated `CORS_ALLOWED_ORIGINS` in the API environment for password-reset links and production browser origins. Do not deploy with localhost defaults.
 
 ## Git workflow
 
@@ -64,8 +69,12 @@ Review the complete workspace diff before committing. Never force-push over shar
 - Copy `services/api/.env.example` to `services/api/.env` and fill in local values.
 - `.env`, Firebase service-account credentials, signing keys, database dumps, production data, local databases and build outputs are excluded by the root `.gitignore`.
 - A database password was previously embedded in source code. It has been moved to the ignored local `.env`; rotate that database credential before production use because a source-embedded credential must be treated as exposed.
-- The Flutter API URL is currently a source constant; make it build/environment configurable before multi-environment deployment.
-
 ## Database safety
 
 The SQL in `apps/mobile/migration/schema.sql` is a historical migration baseline. It is not a safe reset script and does not fully represent every table referenced by the current API. Back up the live database and reconcile the actual schema before any migration or destructive change.
+
+## Firebase deployment boundary
+
+There is one active Firebase config at `apps/mobile/firebase.json`. Its `functions` source is `apps/mobile/functions`, which contains the allowlisted image proxy used by Flutter Web. The active Firestore rules deny all client reads and writes because the application data path is FastAPI/PostgreSQL. The former permissive Firestore rules and old Stripe Functions are archived under `docs/legacy/`; do not deploy them.
+
+After verifying the Firebase project, environment and image-host allowlist, deploy deliberately from `apps/mobile` with `firebase deploy --only functions,firestore:rules,hosting`. This command has not been run as part of the cleanup.

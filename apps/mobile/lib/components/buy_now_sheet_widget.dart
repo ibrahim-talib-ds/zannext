@@ -695,6 +695,9 @@ class _BuyNowSheetWidgetState extends State<BuyNowSheetWidget> {
     try {
       final p = widget.product;
       final address = _model.selectedAddress!;
+      if (p.id.isEmpty) {
+        throw Exception('Product information is incomplete. Refresh and try again.');
+      }
 
       // Build full address string
       final addressString = <String>[
@@ -706,22 +709,10 @@ class _BuyNowSheetWidgetState extends State<BuyNowSheetWidget> {
 
       // 1. Create the order in Postgres
       final orderResp = await zannext_api.ApiClient.post('/orders', body: {
-        'seller_id': p.sellersId,
-        if (p.id.isNotEmpty) 'product_id': p.id,
-        'product_name': p.inventoryName,
-        'price': p.inventoryPrice,
+        'product_id': p.id,
         'address': addressString,
-        'status': 'pending',
-        'item_images': [
-          valueOrDefault<String>(
-            p.inventoryImages.firstOrNull,
-            'https://static.thenounproject.com/png/4974686-200.png',
-          ),
-        ],
         'buyer_phone': phone,
         'buyer_notes': _model.notesController?.text.trim() ?? '',
-        'buyer_name': currentUserDisplayName,
-        'seller_name': p.sellerName,
       });
       final orderId = ((orderResp as Map)['id'] ?? '').toString();
 
@@ -734,7 +725,7 @@ class _BuyNowSheetWidgetState extends State<BuyNowSheetWidget> {
             'body':
                 '${currentUserDisplayName}${FFLocalizations.of(context).getText('bn_ordered_prefix')}${p.inventoryName}${FFLocalizations.of(context).getText('bn_ordered_suffix')}',
             'type': 'system',
-            'product_id': orderId,
+            'order_id': orderId,
           });
         } catch (_) {}
       }
@@ -747,7 +738,7 @@ class _BuyNowSheetWidgetState extends State<BuyNowSheetWidget> {
           'body':
               '${FFLocalizations.of(context).getText('bn_order_placed_body_prefix')}${p.inventoryName}${FFLocalizations.of(context).getText('bn_order_placed_body_suffix')}',
           'type': 'system',
-          'product_id': orderId,
+          'order_id': orderId,
         });
       } catch (_) {}
 

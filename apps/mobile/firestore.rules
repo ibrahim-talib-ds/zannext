@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ZanNext client data is served by the authenticated FastAPI API.
+    // No client-side Firestore reads or writes are currently supported.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

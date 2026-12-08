@@ -2,7 +2,8 @@
 ZanNext API — main application entry point.
 Day 1: health endpoint only. Nothing touches the database yet.
 """
-from fastapi import Header, FastAPI
+from fastapi import Header, FastAPI, Depends, Request
+from config import settings
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
@@ -26,6 +27,10 @@ CORS_ORIGINS = [
     "http://localhost:8000",
     "http://127.0.0.1:8000",
     "http://10.0.2.2:8000",     # Android emulator → host machine
+] + [
+    origin.strip().rstrip("/")
+    for origin in settings.CORS_ALLOWED_ORIGINS.split(",")
+    if origin.strip()
 ]
 
 def _is_allowed_origin(origin: str) -> bool:
@@ -45,6 +50,23 @@ app.add_middleware(
 )
 
 
+# Apply the configured global request limit to every API route.
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+from slowapi.util import get_remote_address
+from starlette.responses import JSONResponse
+
+limiter = Limiter(key_func=get_remote_address, default_limits=["300/minute"])
+app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def _rate_limit_handler(request, exc):
+    return JSONResponse(status_code=429, content={"detail": "rate limit exceeded"})
+
+
 @app.get("/health")
 def health():
     """Health check — confirms the server is running."""
@@ -61,14 +83,22 @@ def health():
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from db import get_conn
+from deps import get_current_user, get_optional_user
+
+
+def _require_self_or_admin(user_id: str, user: dict) -> None:
+    if user_id != user.get("id") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="not allowed to access this user data")
 
 
 @app.get("/users", tags=["users"])
-def list_users(include_placeholders: bool = False):
+def list_users(include_placeholders: bool = False, user: dict = Depends(get_current_user)):
     """
     List all users. Placeholders (deleted-user tombstones) are hidden
     by default. Pass ?include_placeholders=true to include them.
     """
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="admin only")
     sql = (
         "SELECT id, email, display_name, phone_number, photo_url, "
         "is_admin, is_online, city, district, created_at FROM users"
@@ -83,15 +113,22 @@ def list_users(include_placeholders: bool = False):
 
 
 @app.get("/users/{user_id}", tags=["users"])
-def get_user(user_id: str):
-    """Get one user by id."""
+def get_user(user_id: str, user: dict = Depends(get_current_user)):
+    """Get a user's public profile; private fields are visible only to self/admin."""
     with get_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT id, email, display_name, phone_number, photo_url, "
-            "is_admin, is_online, city, district, last_active, created_at "
-            "FROM users WHERE id = %s",
-            (user_id,),
-        )
+        if user_id == user.get("id") or user.get("is_admin"):
+            cur.execute(
+                "SELECT id, email, display_name, phone_number, photo_url, "
+                "is_admin, is_online, city, district, last_active, created_at "
+                "FROM users WHERE id = %s",
+                (user_id,),
+            )
+        else:
+            cur.execute(
+                "SELECT id, display_name, photo_url, is_online, city, district, created_at "
+                "FROM users WHERE id = %s",
+                (user_id,),
+            )
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="user not found")
@@ -115,9 +152,9 @@ def list_products(
     top_selling: bool | None = None,
     min_price: float | None = None,
     max_price: float | None = None,
-    include_placeholders: bool = False,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    user: dict | None = Depends(get_optional_user),
 ):
     """
     List products with optional filters.
@@ -126,8 +163,12 @@ def list_products(
     where = []
     params: list = []
 
-    if not include_placeholders:
-        where.append("name <> '[deleted product]'")
+    can_view_unpublished = bool(
+        user and (user.get("is_admin") or (seller_id and seller_id == user.get("id")))
+    )
+    if not can_view_unpublished:
+        where.append("status = 'active'")
+    where.append("name <> '[deleted product]'")
     if category:
         where.append("category = %s"); params.append(category)
     if main_category:
@@ -148,9 +189,11 @@ def list_products(
         where.append("price <= %s"); params.append(max_price)
 
     sql = (
-        "SELECT id, seller_id, seller_name, name, price, category, main_category, "
-        "brand, condition, gender, stock, images, location, rating, reviews_count, "
-        "view_count, boosted, new_in, top_selling, is_online, status, created_at "
+        "SELECT id, seller_id, seller_name, seller_number, seller_whatsapp, "
+        "name, description, price, category, main_category, brand, condition, gender, "
+        "materials, available_colors, available_alphasize, stock, shipping_days, "
+        "images, location, rating, reviews_count, view_count, all_products, "
+        "boosted, new_in, top_selling, is_online, status, created_at, last_active "
         "FROM products"
     )
     if where:
@@ -164,10 +207,21 @@ def list_products(
 
 
 @app.get("/products/{product_id}", tags=["products"])
-def get_product(product_id: str):
-    """Get a single product by id."""
+def get_product(product_id: str, user: dict | None = Depends(get_optional_user)):
+    """Get an active product publicly, or an unpublished product for its owner/admin."""
+    viewer_id = user.get("id") if user else None
+    is_admin = bool(user and user.get("is_admin"))
     with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT * FROM products WHERE id = %s", (product_id,))
+        cur.execute(
+            "SELECT id, seller_id, seller_name, seller_number, seller_whatsapp, "
+            "name, description, price, category, main_category, brand, condition, gender, "
+            "materials, available_colors, available_alphasize, stock, shipping_days, "
+            "images, location, rating, reviews_count, view_count, all_products, "
+            "boosted, new_in, top_selling, is_online, status, created_at, last_active "
+            "FROM products WHERE id = %s AND name <> '[deleted product]' "
+            "AND (status = 'active' OR seller_id = %s OR %s = TRUE)",
+            (product_id, viewer_id, is_admin),
+        )
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="product not found")
@@ -196,11 +250,13 @@ def list_orders(
     user_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """
     List orders where the given user is either buyer or seller.
     Orders are returned newest first.
     """
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT id, buyer_id, seller_id, product_id, buyer_name, buyer_phone, "
         "seller_name, product_name, item_images, price, address, status, "
@@ -214,13 +270,15 @@ def list_orders(
 
 
 @app.get("/orders/{order_id}", tags=["orders"])
-def get_order(order_id: str):
-    """Get a single order by id."""
+def get_order(order_id: str, user: dict = Depends(get_current_user)):
+    """Get an order only when the caller is a buyer, seller or admin."""
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM orders WHERE id = %s", (order_id,))
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="order not found")
+        if not user.get("is_admin") and user.get("id") not in (row["buyer_id"], row["seller_id"]):
+            raise HTTPException(status_code=403, detail="not allowed to access this order")
         return row
 
 
@@ -232,11 +290,13 @@ def list_chats(
     user_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """
     List chats where the given user is either buyer or seller.
     Ordered by most-recent activity.
     """
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT c.id, c.buyer_id, c.seller_id, c.product_id, c.product_name, "
         "c.price, c.item_images, c.last_message, c.last_message_time, c.created_at, "
@@ -253,8 +313,8 @@ def list_chats(
 
 
 @app.get("/chats/{chat_id}", tags=["chats"])
-def get_chat(chat_id: str):
-    """Get a single chat by id."""
+def get_chat(chat_id: str, user: dict = Depends(get_current_user)):
+    """Get a chat only when the caller is a participant or admin."""
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT c.*, b.display_name AS buyer_name, s.display_name AS seller_name "
@@ -267,6 +327,8 @@ def get_chat(chat_id: str):
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="chat not found")
+        if not user.get("is_admin") and user.get("id") not in (row["buyer_id"], row["seller_id"]):
+            raise HTTPException(status_code=403, detail="not allowed to access this chat")
         return row
 
 
@@ -275,15 +337,19 @@ def list_chat_messages(
     chat_id: str,
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """
     List messages in a chat, oldest first (chat-scroll friendly).
     """
     with get_conn() as conn, conn.cursor() as cur:
-        # Verify chat exists first
-        cur.execute("SELECT 1 FROM chats WHERE id = %s", (chat_id,))
-        if not cur.fetchone():
+        # Verify chat exists and the caller is a participant.
+        cur.execute("SELECT buyer_id, seller_id FROM chats WHERE id = %s", (chat_id,))
+        chat = cur.fetchone()
+        if not chat:
             raise HTTPException(status_code=404, detail="chat not found")
+        if not user.get("is_admin") and user.get("id") not in (chat["buyer_id"], chat["seller_id"]):
+            raise HTTPException(status_code=403, detail="not allowed to access this chat")
 
         cur.execute(
             "SELECT id, chat_id, sender_id, sender_name, text, image_url, created_at "
@@ -303,11 +369,13 @@ def list_notifications(
     unread_only: bool = False,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """
     List a user's notifications, newest first.
     Pass ?unread_only=true to get only unread ones.
     """
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT id, user_id, title, body, image_url, product_id, type, "
         "is_read, created_at FROM notifications WHERE user_id = %s"
@@ -324,13 +392,15 @@ def list_notifications(
 
 
 @app.get("/notifications/{notification_id}", tags=["notifications"])
-def get_notification(notification_id: str):
-    """Get a single notification by id."""
+def get_notification(notification_id: str, user: dict = Depends(get_current_user)):
+    """Get a notification only when it belongs to the caller or caller is admin."""
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM notifications WHERE id = %s", (notification_id,))
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="notification not found")
+        if not user.get("is_admin") and row["user_id"] != user.get("id"):
+            raise HTTPException(status_code=403, detail="not allowed to access this notification")
         return row
 
 
@@ -342,11 +412,13 @@ def list_wishlist(
     user_id: str,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """
     List a user's wishlist, newest first, joined with product details
     so the app gets images + name + price in one call.
     """
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT w.id, w.user_id, w.product_id, w.created_at, "
         "       p.name AS product_name, p.price AS product_price, "
@@ -369,8 +441,10 @@ def list_addresses(
     user_id: str,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """List a user's delivery addresses, newest first."""
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT id, user_id, label, city, district, street_address, house_no, "
         "landmark, phone, notes, created_at "
@@ -390,8 +464,10 @@ def list_support_threads(
     user_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """List a user's support threads."""
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT id, user_id, is_active, last_message, last_chat_time, "
         "unread_for_admin, unread_for_user, created_at "
@@ -408,12 +484,16 @@ def list_support_messages(
     thread_id: str,
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """List messages in a support thread, oldest first."""
     with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM support_chats WHERE id = %s", (thread_id,))
-        if not cur.fetchone():
+        cur.execute("SELECT user_id FROM support_chats WHERE id = %s", (thread_id,))
+        thread = cur.fetchone()
+        if not thread:
             raise HTTPException(status_code=404, detail="support thread not found")
+        if not user.get("is_admin") and thread["user_id"] != user.get("id"):
+            raise HTTPException(status_code=403, detail="not allowed to access this support thread")
 
         cur.execute(
             "SELECT id, thread_id, sender_type, sender_id, sender_name, text, created_at "
@@ -442,7 +522,7 @@ def search_products(
         "SELECT id, seller_id, seller_name, name, price, category, brand, "
         "condition, stock, images, location, rating, boosted, new_in, top_selling "
         "FROM products "
-        "WHERE name <> '[deleted product]' "
+        "WHERE status = 'active' AND name <> '[deleted product]' "
         "AND (name ILIKE %s OR description ILIKE %s OR brand ILIKE %s) "
         "ORDER BY boosted DESC, rating DESC, created_at DESC "
         "LIMIT %s OFFSET %s"
@@ -457,8 +537,10 @@ def get_search_history(
     user_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
 ):
     """List a user's search history, newest first."""
+    _require_self_or_admin(user_id, user)
     sql = (
         "SELECT id, user_id, search_term, created_at FROM search_history "
         "WHERE user_id = %s ORDER BY created_at DESC NULLS LAST LIMIT %s OFFSET %s"
@@ -529,7 +611,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, EmailStr
 from security import hash_password, create_access_token, create_refresh_token
-from config import settings
 
 
 class SignupRequest(BaseModel):
@@ -551,13 +632,14 @@ def _store_refresh_token(cur, user_id: str, raw_token: str) -> None:
 
 
 @app.post("/auth/signup", tags=["auth"], status_code=201)
-def signup(body: SignupRequest):
+@limiter.limit("5/minute")
+def signup(request: Request, body: SignupRequest):
     """
     Create a new user account.
     Returns: { access_token, refresh_token, token_type, user }.
     """
-    if len(body.password) < 6:
-        raise HTTPException(status_code=400, detail="password must be at least 6 characters")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="password must be at least 8 characters")
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute("SELECT id FROM users WHERE email = %s", (body.email,))
@@ -621,13 +703,15 @@ def _revoke_refresh_token(cur, raw_token: str) -> bool:
 
 
 @app.post("/auth/login", tags=["auth"])
-def login(body: LoginRequest):
+@limiter.limit("5/minute")
+def login(request: Request, body: LoginRequest):
     """
     Verify email + password, issue fresh access + refresh tokens.
     """
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id, email, display_name, is_admin, password_hash, created_at "
+            "SELECT id, email, display_name, is_admin, password_hash, created_at, "
+            "COALESCE(is_suspended, FALSE) AS is_suspended "
             "FROM users WHERE email = %s",
             (body.email,),
         )
@@ -637,8 +721,11 @@ def login(body: LoginRequest):
 
         if not verify_password(body.password, user["password_hash"]):
             raise HTTPException(status_code=401, detail="invalid credentials")
+        if user.get("is_suspended"):
+            raise HTTPException(status_code=403, detail="account suspended")
 
         user.pop("password_hash", None)
+        user.pop("is_suspended", None)
 
         access = create_access_token(user["id"])
         refresh = create_refresh_token()
@@ -704,8 +791,6 @@ def logout(body: RefreshRequest):
     return {"status": "ok"}
 
 
-from fastapi import Depends
-from deps import get_current_user
 
 
 @app.get("/auth/me", tags=["auth"])
@@ -782,7 +867,8 @@ class ResetPasswordRequest(BaseModel):
 
 
 @app.post("/auth/forgot-password", tags=["auth"])
-async def forgot_password(body: ForgotPasswordRequest):
+@limiter.limit("5/minute")
+async def forgot_password(request: Request, body: ForgotPasswordRequest):
     """
     Generate a password reset token for the given email.
     For local dev, the reset link is printed to the server log.
@@ -816,7 +902,10 @@ async def forgot_password(body: ForgotPasswordRequest):
             )
             conn.commit()
 
-            reset_url = f"http://localhost:8080/resetPassword?oobCode={raw_token}"
+            reset_url = (
+                f"{settings.PUBLIC_WEB_URL.rstrip('/')}/"
+                f"?mode=resetPassword&oobCode={raw_token}"
+            )
 
             # 📧 Send the email (works even in prod)
             await send_reset_email(body.email, reset_url)
@@ -842,7 +931,8 @@ async def forgot_password(body: ForgotPasswordRequest):
 
 
 @app.get("/auth/verify-reset-token", tags=["auth"])
-def verify_reset_token(token: str):
+@limiter.limit("10/minute")
+def verify_reset_token(request: Request, token: str):
     """
     Verify a reset token and return the user's email (for display).
     Mirrors Firebase verifyPasswordResetCode.
@@ -868,12 +958,13 @@ def verify_reset_token(token: str):
 
 
 @app.post("/auth/reset-password", tags=["auth"])
-def reset_password(body: ResetPasswordRequest):
+@limiter.limit("5/minute")
+def reset_password(request: Request, body: ResetPasswordRequest):
     """
     Verify a reset token, update the user's password, and revoke all refresh tokens.
     """
-    if len(body.new_password) < 6:
-        raise HTTPException(status_code=400, detail="password must be at least 6 characters")
+    if len(body.new_password) < 8:
+        raise HTTPException(status_code=400, detail="password must be at least 8 characters")
 
     with get_conn() as conn, conn.cursor() as cur:
         # Find active reset tokens that haven't expired
@@ -1031,8 +1122,11 @@ def update_product(
         if row["seller_id"] != user["id"] and not user["is_admin"]:
             raise HTTPException(status_code=403, detail="not your product")
 
-        # Build dynamic SET clause from provided fields only
+        # Sellers may edit product content, but cannot approve, boost or rank listings.
         fields = body.model_dump(exclude_unset=True)
+        admin_only_fields = {"all_products", "boosted", "new_in", "top_selling", "status"}
+        if not user.get("is_admin") and admin_only_fields.intersection(fields):
+            raise HTTPException(status_code=403, detail="moderation fields are admin-only")
         if not fields:
             raise HTTPException(status_code=400, detail="no fields to update")
 
@@ -1110,15 +1204,10 @@ def record_product_view(product_id: str, user: dict = Depends(get_current_user))
 # Orders — write
 # =====================================================================
 class OrderCreate(BaseModel):
-    seller_id: str
-    product_id: str | None = None
-    buyer_name: str | None = None
-    buyer_phone: str | None = None
+    product_id: str
+    buyer_phone: str
+    address: str
     buyer_notes: str | None = None
-    product_name: str | None = None
-    item_images: list[str] | None = None
-    price: float | None = None
-    address: str | None = None
 
 
 class OrderStatusUpdate(BaseModel):
@@ -1126,19 +1215,57 @@ class OrderStatusUpdate(BaseModel):
     note: str | None = None
 
 
+def _allowed_next_order_statuses(current: str, user: dict, order: dict) -> set[str]:
+    """Return the state transitions permitted for this order participant."""
+    allowed_statuses = {"pending", "confirmed", "shipped", "delivered", "cancelled"}
+    if user.get("is_admin"):
+        return allowed_statuses - {current}
+    seller_transitions = {
+        "pending": {"confirmed", "cancelled"},
+        "confirmed": {"shipped", "cancelled"},
+    }
+    buyer_transitions = {
+        "pending": {"cancelled"},
+        "shipped": {"delivered"},
+    }
+    if user.get("id") == order.get("seller_id"):
+        return seller_transitions.get(current, set())
+    if user.get("id") == order.get("buyer_id"):
+        return buyer_transitions.get(current, set())
+    raise HTTPException(status_code=403, detail="not your order")
+
+
 @app.post("/orders", tags=["orders"], status_code=201)
 def create_order(body: OrderCreate, user: dict = Depends(get_current_user)):
-    """Create a new order. Buyer is the authenticated user."""
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, display_name FROM users WHERE id = %s", (body.seller_id,))
-        seller = cur.fetchone()
-        if not seller:
-            raise HTTPException(status_code=404, detail="seller not found")
+    """Create a one-item order using authoritative product data from PostgreSQL."""
+    phone = body.buyer_phone.strip()
+    address = body.address.strip()
+    if len(phone) < 7 or len(phone) > 32:
+        raise HTTPException(status_code=400, detail="valid buyer_phone required")
+    if not address:
+        raise HTTPException(status_code=400, detail="delivery address required")
 
-        if body.product_id:
-            cur.execute("SELECT id FROM products WHERE id = %s", (body.product_id,))
-            if not cur.fetchone():
-                raise HTTPException(status_code=404, detail="product not found")
+    with get_conn() as conn, conn.cursor() as cur:
+        # Lock the product row so concurrent orders cannot oversell the last unit.
+        cur.execute(
+            "SELECT id, seller_id, seller_name, name, price, images, stock, status "
+            "FROM products WHERE id = %s FOR UPDATE",
+            (body.product_id,),
+        )
+        product = cur.fetchone()
+        if not product or product["status"] != "active" or product["name"] == "[deleted product]":
+            raise HTTPException(status_code=404, detail="product is not available")
+        if product["seller_id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="you cannot order your own product")
+        if int(product["stock"] or 0) < 1:
+            raise HTTPException(status_code=409, detail="product is out of stock")
+
+        cur.execute(
+            "UPDATE products SET stock = stock - 1 WHERE id = %s AND stock > 0 RETURNING stock",
+            (body.product_id,),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=409, detail="product is out of stock")
 
         order_id = uuid.uuid4().hex
         initial_history = [{
@@ -1146,7 +1273,6 @@ def create_order(body: OrderCreate, user: dict = Depends(get_current_user)):
             "note": "Order placed",
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }]
-
         cur.execute(
             """INSERT INTO orders (
                 id, buyer_id, seller_id, product_id, buyer_name, buyer_phone,
@@ -1158,10 +1284,10 @@ def create_order(body: OrderCreate, user: dict = Depends(get_current_user)):
                 %s, 'pending', %s, now()
             ) RETURNING *""",
             (
-                order_id, user["id"], body.seller_id, body.product_id,
-                body.buyer_name or user["display_name"], body.buyer_phone,
-                body.buyer_notes, seller["display_name"], body.product_name,
-                body.item_images, body.price, body.address,
+                order_id, user["id"], product["seller_id"], body.product_id,
+                user.get("display_name") or "Customer", phone,
+                body.buyer_notes, product["seller_name"], product["name"],
+                product["images"] or [], product["price"], address,
                 Jsonb(initial_history),
             ),
         )
@@ -1170,46 +1296,55 @@ def create_order(body: OrderCreate, user: dict = Depends(get_current_user)):
 
     return row
 
-
 @app.patch("/orders/{order_id}/status", tags=["orders"])
 def update_order_status(
     order_id: str,
     body: OrderStatusUpdate,
     user: dict = Depends(get_current_user),
 ):
-    """Update order status. Buyer, seller, or admin only."""
-    allowed = {"pending", "confirmed", "shipped", "delivered", "cancelled"}
-    if body.status.lower() not in allowed:
-        raise HTTPException(status_code=400, detail=f"status must be one of {allowed}")
+    """Apply a role-aware order transition; participants cannot impersonate each other."""
+    requested = body.status.strip().lower()
+    allowed_statuses = {"pending", "confirmed", "shipped", "delivered", "cancelled"}
+    if requested not in allowed_statuses:
+        raise HTTPException(status_code=400, detail="invalid order status")
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT buyer_id, seller_id, status_history FROM orders WHERE id = %s",
+            "SELECT buyer_id, seller_id, product_id, status, status_history "
+            "FROM orders WHERE id = %s FOR UPDATE",
             (order_id,),
         )
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="order not found")
 
-        if user["id"] not in (row["buyer_id"], row["seller_id"]) and not user["is_admin"]:
-            raise HTTPException(status_code=403, detail="not your order")
+        current = str(row["status"] or "pending").strip().lower()
+        allowed_next = _allowed_next_order_statuses(current, user, row)
+        if requested not in allowed_next:
+            raise HTTPException(status_code=409, detail=f"invalid transition: {current} -> {requested}")
 
-        history = row["status_history"] or []
+        history = list(row["status_history"] or [])
         history.append({
-            "status": body.status,
-            "note": body.note or f"Status changed to {body.status}",
+            "status": requested,
+            "note": body.note or f"Status changed to {requested}",
             "timestamp": datetime.now(timezone.utc).isoformat(),
         })
 
         cur.execute(
             "UPDATE orders SET status = %s, status_history = %s WHERE id = %s RETURNING *",
-            (body.status, Jsonb(history), order_id),
+            (requested, Jsonb(history), order_id),
         )
         updated = cur.fetchone()
+
+        # A cancelled order releases its reserved unit exactly once.
+        if requested == "cancelled" and row["product_id"]:
+            cur.execute(
+                "UPDATE products SET stock = COALESCE(stock, 0) + 1 WHERE id = %s",
+                (row["product_id"],),
+            )
         conn.commit()
 
     return updated
-
 
 @app.delete("/orders/{order_id}", tags=["orders"])
 def hide_order(order_id: str, user: dict = Depends(get_current_user)):
@@ -1644,15 +1779,35 @@ def create_review(
     body: ReviewCreate,
     user: dict = Depends(get_current_user),
 ):
-    """Create a review. Updates the product's rating + reviews_count."""
+    """Create one review per buyer after a delivered order."""
     if not (1 <= body.rating <= 5):
         raise HTTPException(status_code=400, detail="rating must be 1-5")
+    message = (body.message or "").strip()
+    if len(message) > 2000:
+        raise HTTPException(status_code=400, detail="review message is too long")
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, seller_id FROM products WHERE id = %s", (product_id,))
         product = cur.fetchone()
         if not product:
             raise HTTPException(status_code=404, detail="product not found")
+        if product["seller_id"] == user["id"]:
+            raise HTTPException(status_code=403, detail="sellers cannot review their own products")
+
+        cur.execute(
+            "SELECT id FROM orders WHERE buyer_id = %s AND product_id = %s "
+            "AND lower(status) = 'delivered' LIMIT 1",
+            (user["id"], product_id),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=403, detail="a delivered order is required to review this product")
+
+        cur.execute(
+            "SELECT id FROM reviews WHERE product_id = %s AND reviewer_id = %s LIMIT 1",
+            (product_id, user["id"]),
+        )
+        if cur.fetchone():
+            raise HTTPException(status_code=409, detail="you have already reviewed this product")
 
         review_id = uuid.uuid4().hex
         cur.execute(
@@ -1662,48 +1817,39 @@ def create_review(
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now()) RETURNING *""",
             (
                 review_id, product_id, product["seller_id"], user["id"],
-                user["display_name"], user.get("photo_url"),
-                body.rating, body.message,
+                user.get("display_name") or "Customer", user.get("photo_url"),
+                body.rating, message or None,
             ),
         )
         row = cur.fetchone()
 
-        # Recompute the product's aggregate rating + count
         cur.execute(
             "SELECT AVG(rating)::numeric(2,1) AS avg, COUNT(*) AS n FROM reviews WHERE product_id = %s",
             (product_id,),
         )
-        agg = cur.fetchone()
+        aggregate = cur.fetchone()
         cur.execute(
             "UPDATE products SET rating = COALESCE(%s, 0), reviews_count = %s WHERE id = %s",
-            (agg["avg"], agg["n"], product_id),
+            (aggregate["avg"], aggregate["n"], product_id),
         )
         conn.commit()
-        # fix18-support-hook: in-app + push notifications
+
+    # Notification delivery is best-effort and must not roll back a saved review.
+    notification_title = "New product review"
+    notification_body = f"{user.get('display_name') or 'A customer'} reviewed your product."
     try:
-        _uids = []
-        if sender_type == "user":
-            with get_conn() as _c, _c.cursor() as _cu:
-                _cu.execute("SELECT id FROM users WHERE is_admin = TRUE")
-                _uids = [r["id"] for r in _cu.fetchall()]
-            _t = "New support message"
-            _b = str(user.get("display_name") or "User") + ": " + body.text.strip()[:80]
-        else:
-            _uids = [thread["user_id"]]
-            _t = "ZanNext Support"
-            _b = body.text.strip()[:80]
-        import uuid as _uuid
-        for _u in _uids:
-            with get_conn() as _c, _c.cursor() as _cu:
-                _cu.execute("INSERT INTO notifications (id, user_id, title, body, type, is_read, created_at) "
-                            "VALUES (%s, %s, %s, %s, 'message', FALSE, now())",
-                            (_uuid.uuid4().hex, _u, _t, _b))
-                _c.commit()
-        zn_push(_uids, _t, _b, {"route": "SupportChat", "threadId": thread_id})
+        with get_conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO notifications (id, user_id, title, body, type, product_id, is_read, created_at) "
+                "VALUES (%s, %s, %s, %s, 'review', %s, FALSE, now())",
+                (uuid.uuid4().hex, product["seller_id"], notification_title, notification_body, product_id),
+            )
+            conn.commit()
+        zn_push([product["seller_id"]], notification_title, notification_body,
+                {"route": "ProductDetails", "productId": product_id})
     except Exception:
         pass
     return row
-
 
 class ReviewReply(BaseModel):
     seller_reply: str
@@ -1791,7 +1937,7 @@ def mark_notification_read(
 
 @app.post("/notifications/read-all", tags=["notifications"])
 def mark_all_notifications_read(user: dict = Depends(get_current_user)):
-    """Mark all of the current user's notifications as read."""
+    """Mark all notifications belonging to the current user as read."""
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE notifications SET is_read = TRUE "
@@ -1801,171 +1947,6 @@ def mark_all_notifications_read(user: dict = Depends(get_current_user)):
         count = cur.rowcount
         conn.commit()
     return {"status": "ok", "marked_read": count}
-
-
-# =====================================================================
-# Rate limiting (added on Day 20)
-# =====================================================================
-# Note: applying this AFTER all routes exist. The limiter wraps existing
-# endpoints via the middleware at the bottom of this file.
-
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
-from starlette.responses import JSONResponse
-
-
-limiter = Limiter(key_func=get_remote_address, default_limits=["300/minute"])
-
-app.state.limiter = limiter
-
-
-@app.exception_handler(RateLimitExceeded)
-async def _rate_limit_handler(request, exc):
-    return JSONResponse(
-        status_code=429,
-        content={"detail": "rate limit exceeded"},
-    )
-
-
-# =====================================================================
-# Startup log line (Day 20)
-# =====================================================================
-import logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
-logger = logging.getLogger("zannext")
-
-
-@app.on_event("startup")
-def _on_startup():
-    logger.info("ZanNext API starting — version 0.1.0")
-    logger.info("CORS origins: %s", CORS_ORIGINS)
-
-
-# =====================================================================
-# DEV-ONLY: set password for self (remove before production)
-# =====================================================================
-class DevSetPasswordRequest(BaseModel):
-    email: EmailStr
-    new_password: str
-
-
-@app.post("/auth/dev-set-password", tags=["auth-dev"])
-def dev_set_password(body: DevSetPasswordRequest):
-    """
-    DEV ONLY — sets a password for any account.
-    No auth required. Remove this endpoint before deploying to production.
-    """
-    if len(body.new_password) < 6:
-        raise HTTPException(status_code=400, detail="password must be at least 6 characters")
-
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM users WHERE email = %s", (body.email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="user not found")
-
-        new_hash = hash_password(body.new_password)
-        cur.execute(
-            "UPDATE users SET password_hash = %s WHERE id = %s",
-            (new_hash, row["id"]),
-        )
-        conn.commit()
-
-    return {"status": "ok", "message": f"password updated for {body.email}"}
-
-
-# =====================================================================
-# DEV-ONLY: set password for self (remove before production)
-# =====================================================================
-class DevSetPasswordRequest(BaseModel):
-    email: EmailStr
-    new_password: str
-
-
-@app.post("/auth/dev-set-password", tags=["auth-dev"])
-def dev_set_password(body: DevSetPasswordRequest):
-    """DEV ONLY — sets a password for any account. Remove before production."""
-    if len(body.new_password) < 6:
-        raise HTTPException(status_code=400, detail="password must be at least 6 characters")
-
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM users WHERE email = %s", (body.email,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="user not found")
-
-        new_hash = hash_password(body.new_password)
-        cur.execute(
-            "UPDATE users SET password_hash = %s WHERE id = %s",
-            (new_hash, row["id"]),
-        )
-        conn.commit()
-
-    return {"status": "ok", "message": f"password updated for {body.email}"}
-
-
-# =====================================================================
-# Search history — write endpoints (Day 27)
-# =====================================================================
-class SearchHistoryCreate(BaseModel):
-    search_term: str
-
-
-@app.post("/search/history", tags=["search"], status_code=201)
-def save_search_history(
-    body: SearchHistoryCreate,
-    user: dict = Depends(get_current_user),
-):
-    """Save a search term to the current user's history. Dedupes by term."""
-    term = body.search_term.strip()
-    if not term:
-        raise HTTPException(status_code=400, detail="search_term required")
-
-    with get_conn() as conn, conn.cursor() as cur:
-        # Delete older identical entries first
-        cur.execute(
-            "DELETE FROM search_history WHERE user_id = %s AND LOWER(search_term) = LOWER(%s)",
-            (user["id"], term),
-        )
-        # Insert new
-        row_id = uuid.uuid4().hex
-        cur.execute(
-            "INSERT INTO search_history (id, user_id, search_term, created_at) "
-            "VALUES (%s, %s, %s, now()) RETURNING id, search_term, created_at",
-            (row_id, user["id"], term),
-        )
-        row = cur.fetchone()
-        conn.commit()
-    return row
-
-
-@app.delete("/search/history", tags=["search"])
-def clear_search_history(user: dict = Depends(get_current_user)):
-    """Clear the current user's entire search history."""
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM search_history WHERE user_id = %s", (user["id"],))
-        deleted = cur.rowcount
-        conn.commit()
-    return {"status": "ok", "deleted": deleted}
-
-
-@app.get("/search/history/all", tags=["search"])
-def all_search_history(limit: int = 200):
-    """
-    All users' recent search terms. Used by search_widget's
-    trending logic. Returns raw terms — client aggregates.
-    """
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT search_term FROM search_history "
-            "ORDER BY created_at DESC LIMIT %s",
-            (limit,),
-        )
-        return [r["search_term"] for r in cur.fetchall()]
 
 
 # =====================================================================
@@ -2508,7 +2489,9 @@ def create_notification(
     body: NotificationCreate,
     user: dict = Depends(get_current_user),
 ):
-    """Create a notification for another user."""
+    """Create an administrative notification for a target user."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="admin only")
     with get_conn() as conn, conn.cursor() as cur:
         nid = uuid.uuid4().hex
         cur.execute(
@@ -2615,11 +2598,8 @@ def find_or_create_chat(
 # Orders — general update (Day 31)
 # =====================================================================
 class OrderUpdate(BaseModel):
-    status: str | None = None
-    status_history: list | None = None
     buyer_notes: str | None = None
     address: str | None = None
-    price: float | None = None
 
 
 @app.patch("/orders/{order_id}", tags=["orders"])
@@ -2628,33 +2608,26 @@ def update_order(
     body: OrderUpdate,
     user: dict = Depends(get_current_user),
 ):
-    """Update order fields. Buyer, seller, or admin only."""
+    """Buyer/admin may edit delivery details while an order is still pending."""
+    fields = body.model_dump(exclude_unset=True)
+    if not fields:
+        raise HTTPException(status_code=400, detail="no editable fields")
+
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT buyer_id, seller_id FROM orders WHERE id = %s",
+            "SELECT buyer_id, seller_id, status FROM orders WHERE id = %s FOR UPDATE",
             (order_id,),
         )
-        r = cur.fetchone()
-        if not r:
+        order = cur.fetchone()
+        if not order:
             raise HTTPException(status_code=404, detail="order not found")
-        if user["id"] not in (r["buyer_id"], r["seller_id"]) and not user.get("is_admin"):
-            raise HTTPException(status_code=403, detail="not your order")
+        if not user.get("is_admin") and user["id"] != order["buyer_id"]:
+            raise HTTPException(status_code=403, detail="only the buyer or admin may edit delivery details")
+        if not user.get("is_admin") and str(order["status"]).lower() != "pending":
+            raise HTTPException(status_code=409, detail="delivery details can only be changed while pending")
 
-        fields = body.model_dump(exclude_unset=True)
-        if not fields:
-            raise HTTPException(status_code=400, detail="no fields")
-
-        set_parts = []
-        params = []
-        for col, val in fields.items():
-            if col == "status_history":
-                set_parts.append(f"{col} = %s")
-                params.append(psycopg.types.json.Jsonb(val) if val is not None else None)
-            else:
-                set_parts.append(f"{col} = %s")
-                params.append(val)
-        params.append(order_id)
-
+        set_parts = [f"{column} = %s" for column in fields]
+        params = list(fields.values()) + [order_id]
         cur.execute(
             f"UPDATE orders SET {', '.join(set_parts)} WHERE id = %s RETURNING *",
             params,
@@ -2662,6 +2635,7 @@ def update_order(
         updated = cur.fetchone()
         conn.commit()
         return updated
+
 
 # ==== ZanNext push + notify helpers (fix18) ====
 ZN_WORKER_URL = "https://zannext-notify.ibrahim-tech-projects.workers.dev"
@@ -2694,24 +2668,50 @@ def zn_push(user_ids, title, body, data=None):
     except Exception:
         return 0
 
+class InternalOrderNotification(BaseModel):
+    user_id: str
+    order_id: str
+    title: str
+    body: str = ""
+    type: str = "system"
+
+
 @app.post("/internal/notify", tags=["notifications"])
-def zannext_internal_notify(body: dict, user: dict = Depends(get_current_user)):
-    """In-app notification + FCM push (fix19). Signed-in caller required."""
-    uid_target = (body.get("user_id") or "").strip()
-    title = (body.get("title") or "").strip()
-    btext = (body.get("body") or "").strip()
-    if not uid_target or not title:
-        raise HTTPException(status_code=400, detail="user_id and title required")
-    import uuid as _uuid
-    with get_conn() as _c, _c.cursor() as _cu:
-        _cu.execute("INSERT INTO notifications (id, user_id, title, body, type, product_id, is_read, created_at) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, FALSE, now())",
-                    (_uuid.uuid4().hex, uid_target, title, btext,
-                     (body.get("type") or "system"), (body.get("product_id") or None)))
-        _c.commit()
-    zn_push([uid_target], title, btext,
-            {"route": "Order_details", "orderId": body.get("product_id") or ""})
+def zannext_internal_notify(
+    body: InternalOrderNotification,
+    user: dict = Depends(get_current_user),
+):
+    """Notify only a participant in an order the caller is also part of."""
+    title = body.title.strip()
+    message = body.body.strip()
+    if not title or len(title) > 120 or len(message) > 500:
+        raise HTTPException(status_code=400, detail="invalid notification content")
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT buyer_id, seller_id FROM orders WHERE id = %s",
+            (body.order_id,),
+        )
+        order = cur.fetchone()
+        if not order:
+            raise HTTPException(status_code=404, detail="order not found")
+        participants = {order["buyer_id"], order["seller_id"]}
+        if not user.get("is_admin") and user["id"] not in participants:
+            raise HTTPException(status_code=403, detail="not a participant in this order")
+        if body.user_id not in participants:
+            raise HTTPException(status_code=403, detail="notification target is not an order participant")
+
+        cur.execute(
+            "INSERT INTO notifications (id, user_id, title, body, type, product_id, is_read, created_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, FALSE, now())",
+            (uuid.uuid4().hex, body.user_id, title, message, body.type, body.order_id),
+        )
+        conn.commit()
+
+    zn_push([body.user_id], title, message,
+            {"route": "Order_details", "orderId": body.order_id})
     return {"ok": True}
+
 
 @app.patch("/users/{user_id}", tags=["users"])
 def zannext_update_user(user_id: str, body: dict, user: dict = Depends(get_current_user)):
@@ -2725,6 +2725,7 @@ def zannext_update_user(user_id: str, body: dict, user: dict = Depends(get_curre
         "phone_number": "phone_number",
         "gender": "gender",
         "birthday": "birthday",
+        "is_online": "is_online",
     }
     sets, vals = [], []
     for k, col in ALLOWED.items():
@@ -2738,6 +2739,8 @@ def zannext_update_user(user_id: str, body: dict, user: dict = Depends(get_curre
                     continue
             sets.append(f"{col} = %s")
             vals.append(v)
+    if "is_online" in body:
+        sets.append("last_active = now()")
     if not sets:
         raise HTTPException(status_code=400, detail="no editable fields provided")
     vals.append(user_id)
