@@ -20,6 +20,7 @@ The normal workstation service is managed by the user-level systemd unit `local-
 pip install -r requirements-dev.txt
 python -m compileall -q .
 python -m unittest discover -s tests -v
+python generate_api_reference.py --check
 ```
 
 ## Database setup and migrations
@@ -40,6 +41,7 @@ Back up the database before schema changes. Keep backups outside the Git workspa
 - `deps.py` — authentication and authorization dependencies.
 - `migrations/` — schema baseline and versioned SQL changes.
 - `migrate.py` / `bootstrap_db.py` — migration and new-database setup tools.
+- `generate_api_reference.py` — generates `API.md` from the live OpenAPI schema.
 - `tests/` — API authorization and regression tests.
 - `API.md` / `RUNBOOK.md` — endpoint and operations references.
 

@@ -19,6 +19,8 @@ The tables below preserve the initial audit evidence. The status summary here is
 
 **Still open:** API-11 (split the monolithic API module), DATA-02 (database readiness health check), DATA-03 (indexed refresh-token lookup rather than scanning Argon2 hashes), WEB-04 (SEO/social/PWA metadata), REL-01 (final app-store identifiers), real payment processing and verified webhooks, email verification/account recovery, production secret rotation and key restrictions, a tested database restore, full Firebase deployment verification, structured monitoring, and complete desktop buyer/seller/admin QA.
 
+**Credential exposure requiring action:** the previously tracked API runbook contained plaintext account credentials. The current runbook has been sanitized and no credentials remain in the current file. The old content remains in Git history (and may exist in the archived backend repository); rotate the affected account passwords. A Git-history rewrite would be required to remove the old blob from repository history and should be done only with a verified bundle backup and explicit approval because it rewrites commit IDs.
+
 **Live data requiring product decisions:** four accounts have no password hash; all eleven users have `is_verified = false`; four legacy reviews have no matching delivered order; eight soft-deleted products have incomplete listing fields; and 94 expired, unrevoked token rows were present at the initial snapshot. No user, product, order, or review rows were deleted during this pass. The expired-token cleanup runs when a new refresh token is issued; the old rows have not been bulk-deleted.
 
 ## Release blockers — fix before public launch

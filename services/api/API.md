@@ -1,39 +1,104 @@
 # ZanNext API Reference
 
-**Base URL:** http://localhost:8000
+**Local base URL:** `http://localhost:8000` (configure the deployed HTTPS origin per environment)
 
-**Auth:** JWT in Authorization: Bearer <token>
+**Authentication:** JWT bearer token in `Authorization: Bearer <token>` for protected routes.
 
-**Interactive docs:** http://localhost:8000/docs
+**Interactive reference:** `/docs` (Swagger UI) and `/redoc` (ReDoc) on the running API.
 
-## Endpoints
+This file is generated from the active FastAPI OpenAPI schema. Do not edit the endpoint table manually.
 
-Health: GET /health
+| Method | Path | Tag | Access | Summary |
+|---|---|---|---|---|
+| `GET` | `/addresses` | addresses | Public | List Addresses |
+| `POST` | `/addresses` | addresses | Public | Create Address |
+| `DELETE` | `/addresses/{address_id}` | addresses | Public | Delete Address |
+| `PATCH` | `/addresses/{address_id}` | addresses | Public | Update Address |
+| `POST` | `/admin/broadcast` | admin | Public | Admin Broadcast |
+| `GET` | `/admin/orders` | admin | Public | Admin List Orders |
+| `DELETE` | `/admin/orders/{order_id}` | admin | Public | Admin Delete Order |
+| `DELETE` | `/admin/products/{product_id}` | admin | Public | Admin Delete Product |
+| `GET` | `/admin/recent-orders` | admin | Public | Admin Recent Orders |
+| `GET` | `/admin/recent-users` | admin | Public | Admin Recent Users |
+| `GET` | `/admin/reports` | admin | Public | Admin List Reports |
+| `GET` | `/admin/reports/pending-count` | admin | Public | Admin Reports Pending Count |
+| `PATCH` | `/admin/reports/{report_id}` | admin | Public | Admin Resolve Report |
+| `DELETE` | `/admin/reports/{report_id}/target` | admin | Public | Admin Delete Reported Target |
+| `GET` | `/admin/sellers` | admin | Public | Admin List Sellers |
+| `GET` | `/admin/stats` | admin | Public | Admin Stats |
+| `GET` | `/admin/support` | admin | Public | Admin List Support |
+| `DELETE` | `/admin/support/{thread_id}` | admin | Public | Admin Delete Support Thread |
+| `PATCH` | `/admin/support/{thread_id}/read` | admin | Public | Admin Mark Support Read |
+| `GET` | `/admin/top-products` | admin | Public | Admin Top Products |
+| `DELETE` | `/admin/users/{user_id}` | admin | Public | Admin Delete User |
+| `PATCH` | `/admin/users/{user_id}` | admin | Public | Admin Patch User |
+| `POST` | `/auth/forgot-password` | auth | Public | Forgot Password |
+| `POST` | `/auth/login` | auth | Public | Login |
+| `POST` | `/auth/logout` | auth | Public | Logout |
+| `GET` | `/auth/me` | auth | Public | Me |
+| `POST` | `/auth/refresh` | auth | Public | Refresh |
+| `POST` | `/auth/reset-password` | auth | Public | Reset Password |
+| `POST` | `/auth/signup` | auth | Public | Signup |
+| `GET` | `/auth/verify-reset-token` | auth | Public | Verify Reset Token |
+| `DELETE` | `/cart` | cart | Public | Clear Cart |
+| `GET` | `/cart` | cart | Public | List Cart |
+| `POST` | `/cart/checkout` | cart | Public | Checkout Cart |
+| `POST` | `/cart/items` | cart | Public | Add Cart Item |
+| `DELETE` | `/cart/items/{item_id}` | cart | Public | Remove Cart Item |
+| `PATCH` | `/cart/items/{item_id}` | cart | Public | Update Cart Item |
+| `GET` | `/categories` | categories | Public | List Categories |
+| `PATCH` | `/categories/{category_key}` | admin | Public | Upsert Category |
+| `PUT` | `/categories/{category_key}` | admin | Public | Upsert Category |
+| `GET` | `/chats` | chats | Public | List Chats |
+| `POST` | `/chats` | chats | Public | Create Chat |
+| `POST` | `/chats/find-or-create` | chats | Public | Find Or Create Chat |
+| `DELETE` | `/chats/{chat_id}` | chats | Public | Delete Chat |
+| `GET` | `/chats/{chat_id}` | chats | Public | Get Chat |
+| `GET` | `/chats/{chat_id}/messages` | chats | Public | List Chat Messages |
+| `POST` | `/chats/{chat_id}/messages` | chats | Public | Send Chat Message |
+| `POST` | `/chats/{chat_id}/read` | chats | Public | Mark Chat Read |
+| `GET` | `/health` | general | Public | Health |
+| `GET` | `/internal/fcm-tokens` | internal | Public | Internal Fcm Tokens |
+| `POST` | `/internal/notify` | notifications | Public | Zannext Internal Notify |
+| `GET` | `/notifications` | notifications | Public | List Notifications |
+| `POST` | `/notifications` | notifications | Public | Create Notification |
+| `POST` | `/notifications/read-all` | notifications | Public | Mark All Notifications Read |
+| `DELETE` | `/notifications/{notification_id}` | notifications | Public | Zannext Delete Notification |
+| `GET` | `/notifications/{notification_id}` | notifications | Public | Get Notification |
+| `PATCH` | `/notifications/{notification_id}/read` | notifications | Public | Mark Notification Read |
+| `GET` | `/orders` | orders | Public | List Orders |
+| `POST` | `/orders` | orders | Public | Create Order |
+| `DELETE` | `/orders/{order_id}` | orders | Public | Hide Order |
+| `GET` | `/orders/{order_id}` | orders | Public | Get Order |
+| `PATCH` | `/orders/{order_id}` | orders | Public | Update Order |
+| `PATCH` | `/orders/{order_id}/status` | orders | Public | Update Order Status |
+| `GET` | `/products` | products | Public | List Products |
+| `POST` | `/products` | products | Public | Create Product |
+| `DELETE` | `/products/{product_id}` | products | Public | Delete Product |
+| `GET` | `/products/{product_id}` | products | Public | Get Product |
+| `PATCH` | `/products/{product_id}` | products | Public | Update Product |
+| `GET` | `/products/{product_id}/reviews` | reviews | Public | List Product Reviews |
+| `POST` | `/products/{product_id}/reviews` | reviews | Public | Create Review |
+| `POST` | `/products/{product_id}/view` | products | Public | Record Product View |
+| `POST` | `/reports` | reports | Public | Create Report |
+| `GET` | `/reviews` | reviews | Public | List All Reviews |
+| `DELETE` | `/reviews/{review_id}` | reviews | Public | Delete Review |
+| `PATCH` | `/reviews/{review_id}/reply` | reviews | Public | Reply To Review |
+| `GET` | `/search` | search | Public | Search Products |
+| `GET` | `/search/history` | search | Public | Get Search History |
+| `GET` | `/support` | support | Public | List Support Threads |
+| `POST` | `/support` | support | Public | Create Support Thread |
+| `GET` | `/support/{thread_id}/messages` | support | Public | List Support Messages |
+| `POST` | `/support/{thread_id}/messages` | support | Public | Send Support Message |
+| `GET` | `/users` | users | Public | List Users |
+| `GET` | `/users/{user_id}` | users | Public | Get User |
+| `PATCH` | `/users/{user_id}` | users | Public | Zannext Update User |
+| `GET` | `/wishlist` | wishlist | Public | List Wishlist |
+| `DELETE` | `/wishlist/{product_id}` | wishlist | Public | Remove From Wishlist |
+| `POST` | `/wishlist/{product_id}` | wishlist | Public | Add To Wishlist |
 
-Auth: POST /auth/signup, POST /auth/login, POST /auth/refresh, POST /auth/logout, GET /auth/me, POST /auth/forgot-password, POST /auth/reset-password
-
-Users: GET /users, GET /users/{id}
-
-Products: GET /products, GET /products/{id}, POST /products, PATCH /products/{id}, DELETE /products/{id}, POST /products/{id}/view, GET /products/{id}/reviews, POST /products/{id}/reviews
-
-Categories: GET /categories
-
-Orders: GET /orders, GET /orders/{id}, POST /orders, PATCH /orders/{id}/status, DELETE /orders/{id}
-
-Chats: GET /chats, GET /chats/{id}, GET /chats/{id}/messages, POST /chats, POST /chats/{id}/messages, POST /chats/{id}/read
-
-Wishlist: GET /wishlist, POST /wishlist/{product_id}, DELETE /wishlist/{product_id}
-
-Addresses: GET /addresses, POST /addresses, PATCH /addresses/{id}, DELETE /addresses/{id}
-
-Notifications: GET /notifications, GET /notifications/{id}, PATCH /notifications/{id}/read, POST /notifications/read-all
-
-Support: GET /support, GET /support/{id}/messages, POST /support, POST /support/{id}/messages
-
-Search: GET /search, GET /search/history
-
-## Total: 35 unique paths, 48 endpoints
+**Total:** 64 unique paths, 86 operations.
 
 ## Status codes
 
-200 OK, 201 Created, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Validation, 429 Rate Limited, 500 Server Error
+Common responses include 200 OK, 201 Created, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Validation Error, and 429 Rate Limited. Route-specific schemas and response details are available in `/docs`.

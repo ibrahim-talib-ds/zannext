@@ -54,5 +54,7 @@ jobs:
         run: python bootstrap_db.py
       - name: Compile Python modules
         run: python -m compileall -q .
+      - name: Validate generated API reference
+        run: python generate_api_reference.py --check
       - name: Run API regression tests
         run: python -m unittest discover -s tests -v

@@ -1,60 +1,89 @@
-# ZanNext Backend — Operations Runbook
+# ZanNext API — Operations Runbook
 
-**Last updated:** 2026-10-09
+**Last updated:** 2026-12-08
 
-Operations guide for the ZanNext FastAPI backend.
+This runbook contains operational commands only. Never store account passwords, API tokens, database credentials, recovery links, or service-account keys in this file or any other tracked document.
 
-## Services running
+## Services
 
-- local-postgres.service — database
-- local-zannext-backend.service — FastAPI
-- cron — daily backups at 3 AM
+- API: user-level systemd unit `local-zannext-backend`
+- PostgreSQL: local PostgreSQL service (confirm the exact unit name on the workstation)
 
-## Daily commands
+## Daily operations
 
-Restart backend: systemctl --user restart local-zannext-backend
+```bash
+systemctl --user status local-zannext-backend
+systemctl --user restart local-zannext-backend
+journalctl --user -u local-zannext-backend -n 100 --no-pager
+curl -fsS http://127.0.0.1:8000/health
+```
 
-Check status: systemctl --user status local-zannext-backend
+`/health` is currently a liveness endpoint. It does not yet guarantee that PostgreSQL is ready; a separate readiness endpoint remains on the engineering backlog.
 
-Health: curl http://localhost:8000/health
+## Configuration and secrets
 
-Logs: journalctl --user -u local-zannext-backend -n 50 --no-pager
+- Local secrets live in the ignored `services/api/.env` file.
+- `.env.example` contains placeholders only and may be committed.
+- Never paste credentials into chat, issue trackers, logs, README files, or runbooks.
+- Rotate any credential that was previously committed, shared, or copied into a tracked file.
+- Production requires a strong JWT secret, database credentials managed outside source control, HTTPS origins, restricted CORS, and restricted browser API keys.
 
-## Database
+## Database operations
 
-Connect: psql -U ibrahim -h localhost -d zannext
+Run commands from `services/api` with the virtual environment active.
 
-Row counts: SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY relname;
+```bash
+# Inspect approximate table row counts
+.venv/bin/python - <<'PY'
+from config import settings
+from psycopg import connect
+with connect(host=settings.DB_HOST, port=settings.DB_PORT, dbname=settings.DB_NAME,
+             user=settings.DB_USER, password=settings.DB_PASSWORD) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY relname")
+        for row in cur.fetchall():
+            print(row)
+PY
 
-## Backups
+# Apply pending migrations to an existing database
+.venv/bin/python migrate.py
 
-Automatic: cron at 3 AM
+# Initialize a newly created, empty database (refuses non-empty databases)
+.venv/bin/python bootstrap_db.py
+```
 
-Location: ~/Backups/zannext/
+Take a verified backup before migrations. Keep dumps outside the Git workspace with owner-only permissions. Do not use `pg_restore --clean` against the production database as a routine restore procedure; restore into a separate database first and verify the result.
 
-Log: cat ~/Backups/zannext/backup.log
+## Backup and restore
 
-Restore: pg_restore -U ibrahim -h localhost -d zannext --clean --if-exists <dumpfile>
+No scheduled backup job is treated as verified until its timer/cron configuration, output, retention, and restore procedure have all been checked. The 2026-12-08 pre-migration snapshot is stored outside the repository in the local archive directory; it is not a substitute for an automated production backup policy.
 
-## Real users
+Recommended backup command (run with credentials supplied through the environment, never on the command line):
 
-ibrahimutalibu@gmail.com (admin) — password ZanNext2026dev
+```bash
+pg_dump -Fc --no-owner --no-privileges -h "$DB_HOST" -p "$DB_PORT" \
+  -U "$DB_USER" -d "$DB_NAME" -f /secure/backup/path/zannext.dump
+chmod 600 /secure/backup/path/zannext.dump
+```
 
-ibrahimhorizonschool@gmail.com — password ZanNext2026dev
+Test restoration into a separate empty database before relying on a backup.
 
-ibrahim.tech.projects@gmail.com — password ZanNext2026dev
+## Code release checks
 
-## Code changes
+```bash
+cd services/api
+.venv/bin/python -m compileall -q .
+ZANNEXT_RUN_DB_INTEGRATION=1 .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python generate_api_reference.py --check
+```
 
-1. Edit main.py
-2. Check: .venv/bin/python -m py_compile main.py
-3. Restart: systemctl --user restart local-zannext-backend
-4. Verify: curl http://localhost:8000/health
+After deploying code, restart the API service and verify `/health`, OpenAPI loading, protected-route behavior, and the relevant integration tests.
 
 ## Troubleshooting
 
-If backend not running: journalctl --user -u local-zannext-backend -n 50 --no-pager
+```bash
+journalctl --user -u local-zannext-backend -n 100 --no-pager
+ss -ltnp | grep ':8000'
+```
 
-If port 8000 busy: sudo ss -tlnp | grep :8000
-
-If Postgres down: systemctl status local-postgres
+Do not print `.env`, database passwords, reset tokens, FCM tokens, or service-account JSON when troubleshooting.
