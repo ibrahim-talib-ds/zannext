@@ -40,7 +40,7 @@ The repository root is the single Git boundary. Run Git commands from the root s
 - `lib/services/api_client.dart` centralizes HTTP requests, JSON parsing, bearer-token attachment, and refresh-on-401 behavior.
 - `ZANNEXT_API_BASE_URL` selects the API origin at build/run time. The default localhost value is for workstation development only.
 - `flutter_secure_storage` stores access and refresh tokens on supported platforms.
-- `lib/repositories/` contains API-backed repositories for products, users, orders, notifications, addresses, chats, and other features.
+- `lib/repositories/` contains API-backed repositories for products, users, cart, orders, notifications, addresses, chats, and other features.
 - `lib/backend/backend.dart` retains FlutterFlow compatibility types. Inventory query compatibility now delegates to `ProductRepository`; unused legacy Firestore-style query helpers remain stubs and must not be reintroduced as data sources.
 - `NavBarPage` uses a NavigationRail at tablet-landscape/desktop widths and a bottom navigation bar on smaller screens. The main content frame is capped at 1440 px; individual screens still need responsive review.
 

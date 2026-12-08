@@ -56,10 +56,33 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('ZanNext'), findsOneWidget);
+    expect(find.text('Cart'), findsOneWidget);
     expect(find.text('Post ad'), findsOneWidget);
     expect(find.text('Desktop content'), findsOneWidget);
   });
 
+  testWidgets('mobile bottom navigation includes the cart tab',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844)),
+          child: NavBarPage(
+            initialPage: 'Home',
+            page: const Center(child: Text('Mobile content')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.text('Cart'), findsOneWidget);
+    expect(find.text('Mobile content'), findsOneWidget);
+  });
 
   testWidgets('payment screens do not collect card details before integration',
       (WidgetTester tester) async {
@@ -72,5 +95,4 @@ void main() {
     expect(find.text('Card payments are not enabled yet'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
   });
-
 }

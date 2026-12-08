@@ -5,9 +5,21 @@
 
 ## Executive assessment
 
-The workspace has been consolidated successfully, the FastAPI service is running, and the live PostgreSQL database is reachable. The project is not ready for public production deployment. The largest risks are missing API authorization on personal-data endpoints, unsafe legacy Firebase security configuration, exposed credentials in historical source, weak order/payment trust boundaries, and incomplete migration from Firestore compatibility code to the API.
+The workspace is consolidated into one private Git repository, the FastAPI service is running, and the live PostgreSQL schema now has a tracked baseline plus two incremental migrations. The first remediation pass closed the highest-risk API authorization, order-integrity, review-eligibility, and cart gaps. The project is still not ready for public production deployment: payment-provider integration, account verification, secret rotation, deployment verification, full desktop QA, and broader integration coverage remain.
 
-The desktop web experience also needs a deliberate responsive design pass. The current application is a mobile-first Flutter app with some responsive helpers, not yet a complete desktop storefront experience.
+The desktop web experience has a persistent NavigationRail and responsive product grids, but remains a mobile-first Flutter application until the complete buyer/seller/admin journeys have been checked at wide desktop breakpoints.
+
+## Current status of the original findings
+
+The tables below preserve the initial audit evidence. The status summary here is authoritative for the current code state.
+
+**Closed in source and covered by tests:** SEC-01, SEC-02, API-01, API-02, API-03, API-04, API-05, API-06, API-07, API-08, API-09, API-10, APP-03, WEB-01, WEB-03, DATA-01, REL-02, and CODE-01.
+
+**Partially remediated; deployment or wider validation remains:** SEC-03 (Firestore rules deny access in source; deployment not verified), SEC-04 (legacy Stripe secret removed from active unified source; rotate the old key), SEC-05 (image proxy is allowlisted in source; deployment not verified), APP-01/APP-02 (active call sites use repositories/adapters; unused compatibility stubs remain), APP-04 (card collection disabled and COD is active; no payment gateway), APP-05 (one Firebase deployment root selected; deployment not verified), APP-06 (7 Flutter widget tests and 16 API tests; coverage is not comprehensive), WEB-02 (53 additional product grids made responsive; full screen-by-screen desktop QA remains), AUTH-01 (password minimum raised to eight characters; email verification is still not implemented), and CODE-02 (targeted changed-file analysis has no errors/warnings; legacy generated-code info lints remain).
+
+**Still open:** API-11 (split the monolithic API module), DATA-02 (database readiness health check), DATA-03 (indexed refresh-token lookup rather than scanning Argon2 hashes), WEB-04 (SEO/social/PWA metadata), REL-01 (final app-store identifiers), real payment processing and verified webhooks, email verification/account recovery, production secret rotation and key restrictions, a tested database restore, full Firebase deployment verification, structured monitoring, and complete desktop buyer/seller/admin QA.
+
+**Live data requiring product decisions:** four accounts have no password hash; all eleven users have `is_verified = false`; four legacy reviews have no matching delivered order; eight soft-deleted products have incomplete listing fields; and 94 expired, unrevoked token rows were present at the initial snapshot. No user, product, order, or review rows were deleted during this pass. The expired-token cleanup runs when a new refresh token is issued; the old rows have not been bulk-deleted.
 
 ## Release blockers — fix before public launch
 
@@ -61,22 +73,22 @@ The desktop web experience also needs a deliberate responsive design pass. The c
 ## Configuration and deployment observations
 
 - The local API is currently healthy: `/health` returned HTTP 200 and OpenAPI exposed 60 paths after the duplicate development-password routes were removed.
-- The Flutter app has three passing widget tests (bootstrap, desktop navigation, and disabled card-entry screens). `flutter build web --release --no-pub` completed successfully after the responsive-shell and payment-screen changes. `flutter analyze` reports approximately 699 info-level diagnostics; no error or warning diagnostics were found in the latest targeted analysis of changed files.
+- The Flutter app has seven passing widget tests covering bootstrap, desktop/mobile navigation, disabled card-entry screens, and phone/tablet/desktop product-grid breakpoints. The latest targeted Dart analysis of the modified shell/cart/product-detail files found 10 info-level lints and no errors or warnings. The full generated-code analysis was stopped after several minutes of sustained CPU use; its earlier baseline contained roughly 699 info-level findings. A release web build completed successfully using the JavaScript compiler path (`flutter build web --release --no-pub --no-wasm-dry-run`) with the local API URL supplied at build time.
 - Python `compileall` passed.
-- PostgreSQL 17.6 is reachable. The live database contains 16 public tables, 24 foreign keys and 43 indexes.
-- The API dependency file pins Python package versions; `requirements-dev.txt` adds the HTTP test client, and the regression suite uses Python `unittest` (11 tests currently pass).
+- PostgreSQL 17.6 is reachable. The live database contains 18 public tables, 26 foreign keys and 51 indexes after the tracked schema-hardening and cart migrations.
+- The API dependency file pins Python package versions; `requirements-dev.txt` adds the HTTP test client. The suite now has 15 API authorization/model regression tests plus one PostgreSQL-backed cart checkout integration test (16 pass with `ZANNEXT_RUN_DB_INTEGRATION=1`).
 - The Google Maps browser key is embedded in `apps/mobile/web/index.html`. Browser keys are visible by design, but the key must be restricted by allowed HTTP referrers and enabled APIs in Google Cloud. The Stripe publishable key is also client-side; that is expected. Never place Stripe secret keys in Flutter code.
 - The database password was moved out of `db.py` into the ignored local `.env`. Rotate it before production because it was previously hardcoded in local source. A scan of the preserved Git histories did not find a matching tracked database credential.
 - Firebase client configuration files are present in the Flutter repo. These are client identifiers, not server secrets by themselves. Active Firestore rules now deny client access; Firebase rules/function deployment remains pending.
 
 ## Recommended remediation order
 
-1. **Security baseline:** first-wave API authentication, ownership, notification, suspended-account, rate-limit, and order-authorization fixes are in place. Rotate the old database credential and review historical Git objects before public release.
+1. **Security baseline:** first-wave API authentication, ownership, notification, suspended-account, rate-limit, product moderation, and order-authorization fixes are in place. Rotate the old database credential and review historical Git objects before public release.
 2. **Close legacy Firebase exposure:** active rules and the allowlisted image proxy are corrected in source, and deployment configuration is consolidated. Deploy only after verifying the Firebase project and allowed origins; rotate any historical Stripe secret.
-3. **Commerce:** order creation, stock reservation, cancellation restoration, and role-specific status transitions are server-authoritative. Cart support and a real payment provider remain open; checkout is currently cash-on-delivery only.
-4. **Finish API migration:** the active user, inventory, and notification call sites identified in this pass now use API repositories. Remaining unused compatibility stubs and all other screens still need a full call-site audit.
+3. **Commerce:** order creation, stock reservation, cancellation restoration, and role-specific status transitions are server-authoritative. The PostgreSQL-backed cart and multi-item cash-on-delivery checkout are implemented; a real payment provider remains open.
+4. **Finish API migration:** active user, inventory, notification, and cart paths use API repositories. Unused compatibility stubs and every remaining screen still need a complete call-site/runtime audit.
 5. **Authentication lifecycle:** reset-link contract is fixed. Email verification, refresh-token lifecycle hardening, and account-recovery monitoring remain.
-6. **Tests and migrations:** app test bootstrap, three widget tests, 11 API regression tests, and CI workflows are in place. Add integration/e2e coverage and reconcile the live schema with versioned migrations.
+6. **Tests and migrations:** app test bootstrap, seven widget tests, 16 API tests including a database-backed cart test, and CI workflows are in place. Add broader integration/e2e coverage and a tested restore procedure.
 7. **Desktop web:** a NavigationRail and centered content frame are in place. Audit all major screens at phone/tablet/desktop breakpoints, configure production HTTPS API origins, and replace placeholder SEO metadata.
 8. **Refactor safely:** split the large FastAPI module and remove duplicated/obsolete Firebase and FlutterFlow code only after the corresponding feature is verified on the API-backed path.
 
@@ -98,7 +110,7 @@ The following first-wave fixes have been applied locally and are being prepared 
 - **API-08:** Activated SlowAPI globally (300 requests/minute) and added per-IP limits to signup/login/reset routes (5/minute) and reset-token verification (10/minute). New and reset passwords now require at least eight characters.
 - **API-01 / API-02:** Order creation now derives seller, name, price and images from a locked PostgreSQL product row, checks active status and stock, and reserves one unit. Status changes use buyer/seller/admin-specific transitions; cancellation restores the reserved unit. General order updates no longer accept client-controlled price, status or status history.
 - **Notifications:** Replaced the accidental `/notifications/read-all` report-deletion handler with a user-scoped mark-all-read operation. The Buy Now client now sends only the product ID and buyer delivery details; it no longer supplies authoritative order price or seller data.
-- Added backend authorization regression tests using `unittest`; all 13 pass in the local environment.
+- Added backend authorization regression tests using `unittest`; all 16 pass when the disposable PostgreSQL integration test is enabled (15 API unit/regression tests plus one database-backed cart test).
 
 
 - **SEC-03:** The active Firestore rules file now denies all client reads/writes. The old permissive rules and duplicate Firebase deployment config have been moved to `docs/legacy/` and are not referenced by the active config. This is a source change; it still needs a deliberate Firebase rules deployment.
@@ -108,6 +120,27 @@ The following first-wave fixes have been applied locally and are being prepared 
 - **APP-04:** Replaced card-number/expiry/CVV collection screens with an informational payment-method screen. Cash on delivery is the only active checkout method until a server-authoritative payment provider is integrated. The old Stripe Functions are retained under `docs/legacy/firebase-functions/` and are not deployed by the active Firebase config.
 - **APP-05 / SEC-03:** Consolidated Firebase deployment to the single `apps/mobile/firebase.json` and `apps/mobile/functions/` codebase. The nested Firebase config and nested function package are archived under `docs/legacy/`.
 - **WEB-01:** Added a persistent NavigationRail for tablet-landscape and desktop widths, kept the bottom navigation for smaller screens, and capped the main content frame at 1440 px. A responsive screen-by-screen audit remains necessary.
-- Added an API CI workflow and a Flutter Web CI workflow. The API suite now contains 13 passing tests; Flutter tests now cover app bootstrap, desktop navigation, and disabled card-entry screens.
+- Added an API CI workflow and a Flutter Web CI workflow. The API suite now contains 16 passing tests when `ZANNEXT_RUN_DB_INTEGRATION=1`; Flutter tests now cover app bootstrap, desktop/mobile navigation, disabled card-entry screens, and responsive product-grid breakpoints (seven widget tests total).
 
-These changes are code-level remediations, not proof of production safety. The local systemd API service has been restarted and health-checked with the fixes active. Firebase rules deployment, Stripe key rotation, cart implementation, full payment integration, schema migrations, broad test coverage, SEO metadata, and the full desktop web UX remain open items.
+These changes are code-level remediations, not proof of production safety. The local systemd API service has been restarted and health-checked with the fixes active. Firebase rules/function deployment, Stripe key rotation, database credential rotation, email verification, real payment integration, broad end-to-end coverage, SEO metadata, and the full desktop web UX remain open items.
+
+
+## Database integrity pass — 2026-12-08
+
+- Created a private custom-format PostgreSQL backup outside the Git workspace before schema changes.
+- Inspected all 18 live tables, columns, foreign keys, indexes, and row counts. No orphan records were found in the checked core relationships.
+- Applied `20261208_001_integrity_and_query_indexes.sql` transactionally after duplicate and check-constraint preflight checks. The migration adds case-insensitive email uniqueness, one review per buyer/product, product/order/review checks, and query indexes. The applied version is recorded in `schema_migrations`.
+- Signup, login, and password-reset account lookup now normalize email addresses to lowercase. Refresh-token issuance prunes expired tokens; existing expired rows were not bulk-deleted.
+- Remaining data issues: four passwordless accounts, all 11 users unverified, four legacy reviews without delivered-order evidence, and eight soft-deleted product rows with incomplete listing fields. No user or commerce rows were deleted.
+
+
+## Cart implementation — 2026-12-08
+
+- Added `cart_items` with per-user/product uniqueness, cascading ownership/product references, and a bounded quantity check.
+- Added authenticated cart list/add/update/remove/clear endpoints. Cart operations serialize per user and validate active products, ownership, and available stock.
+- Added atomic multi-line cash-on-delivery checkout. Each cart line becomes an order using server-side price/seller/product data; stock is reserved in the same transaction and the cart is cleared only when all orders are created.
+- Order cancellation now restores `total_items`, so multi-unit cart orders return the correct stock quantity.
+- Added the Flutter cart model/repository/screen, product-detail add-to-cart action, and Cart entry in mobile bottom navigation and desktop NavigationRail. Desktop/tablet widths use the rail exclusively; the bottom bar is hidden at 768 px and above.
+- API regression suite: 15 authorization/model tests and one database-backed multi-line cart checkout test pass. The integration test verifies add/update, stock ceiling, atomic checkout, cart clearing, order total/quantity, and cancellation stock restoration; it removes all temporary test rows.
+
+- API CI now provisions PostgreSQL 17, bootstraps the captured baseline and migrations, and runs the database-backed cart integration test alongside the authorization suite.

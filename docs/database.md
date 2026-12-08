@@ -4,7 +4,7 @@
 
 PostgreSQL is the primary persistent data store used by the FastAPI service. The Flutter application accesses application data through the API rather than connecting directly to PostgreSQL.
 
-The schema below is derived from `apps/mobile/migration/schema.sql`. That file documents the Firestore-to-PostgreSQL migration baseline. The live database may contain additional tables or later changes; verify the live schema before running migrations or treating this list as exhaustive.
+The historical `apps/mobile/migration/schema.sql` file documents a 14-table Firestore-to-PostgreSQL migration baseline. It is not the authoritative live schema. The running PostgreSQL 17.6 database was inspected on 2026-12-08 and currently contains 18 public tables, 26 foreign-key constraints, and 51 indexes after the tracked hardening and cart migrations.
 
 ## 2. Entity relationship diagram
 
@@ -80,3 +80,56 @@ Do not run this SQL file against an existing database without:
 ## 6. Data ownership
 
 The API service owns database access and authorization. The mobile application should request data through authenticated API endpoints. The database enforces referential integrity where constraints are declared; the API must additionally enforce user ownership and administrator permissions for operations.
+
+
+## 7. Verified live schema — 2026-12-08
+
+The current live database contains these 17 tables:
+
+`addresses`, `auth_tokens`, `cart_items`, `category_config`, `chat_messages`, `chats`, `notifications`, `orders`, `product_views`, `products`, `reports`, `reviews`, `schema_migrations`, `search_history`, `support_chats`, `support_messages`, `users`, and `wishlist`.
+
+The live schema has 24 declared foreign keys. In addition to the relationships above, `auth_tokens.user_id` references users; `chat_messages.sender_id` references users; `orders.product_id` references products; and `reviews.seller_id` references users. `notifications.product_id`, `reports.target_id`, and `category_config` product classification remain logical references rather than enforced foreign keys. The exact column definitions are maintained in the live database; do not treat the old 14-table SQL file as a deployable schema snapshot.
+
+### Current row-count snapshot
+
+| Table | Rows |
+|---|---:|
+| users | 11 |
+| cart_items | 0 |
+| products | 16 |
+| orders | 2 |
+| reviews | 4 |
+| chats / chat_messages | 5 / 11 |
+| addresses | 3 |
+| wishlist | 4 |
+| notifications | 65 |
+| auth_tokens | 118 before cleanup-on-next-token-issuance |
+| reports | 0 |
+| product_views | 16 |
+| search_history | 22 |
+| support_chats / support_messages | 2 / 9 |
+| category_config | 17 |
+
+### Data-quality findings
+
+- No duplicate email groups (case-insensitive), duplicate `(product_id, reviewer_id)` groups, duplicate wishlist pairs, or orphan rows were found in the checked user/product/order/chat/address/wishlist/notification/support relationships.
+- All eight active products have a positive price, non-negative stock, category, and image. Eight soft-deleted products have zero price and incomplete listing fields; public product routes must continue to exclude them.
+- Four existing reviews have no matching delivered order. These are legacy records. The API now requires a delivered purchase for new reviews; do not silently delete or rewrite historical reviews without a product decision.
+- Four of the eleven user rows have no password hash, and all eleven currently have `is_verified = false`. The API does not yet enforce email verification. Determine whether passwordless users are intended external-auth accounts before account-recovery work.
+- The token table contained 94 expired, unrevoked rows and 24 revoked rows at the initial snapshot. Expired rows are pruned when a new refresh token is issued; no live token rows were bulk-deleted during this pass.
+- The database backup created before the hardening migration is stored outside the Git workspace at `/home/ibrahim/Projects/ZanNext.archive/zannext-pre-migration-20261208.dump` with owner-only permissions. Verify it with a compatible `pg_restore` binary before relying on restoration.
+
+### Applied migration
+
+`services/api/migrations/000_baseline.sql` is a schema-only snapshot of the inspected 16-table pre-hardening database. `20261208_001_integrity_and_query_indexes.sql` was applied transactionally after preflight checks and a local backup; it adds case-insensitive email enforcement, one-review-per-buyer/product enforcement, rating and order/product checks, and query indexes. `20261208_002_cart_items.sql` adds a persistent per-user cart with stock-bounded quantities. The `schema_migrations` table records both applied versions. The migrations do not delete legacy user, order, product, or review records.
+
+For a new environment, apply versioned migrations in order after restoring the correct baseline and reconciling the historical 14-table SQL with all live tables. The baseline SQL alone cannot initialize the current API schema.
+
+## 8. Required future schema work
+
+1. Reconcile the complete live schema into a reproducible baseline and versioned migrations, including `auth_tokens`, `reports`, `schema_migrations`, and `cart_items`.
+2. Add explicit lifecycle rules for user verification and passwordless/external-auth accounts.
+3. Decide whether legacy reviews without delivered-order evidence should remain displayed, be marked imported/unverified, or be excluded from rating aggregates.
+4. Add a normalized notification type constraint and a foreign key for `notifications.product_id` if deletion semantics are agreed.
+5. Add check constraints for order status values and valid transitions at the data-model level where appropriate.
+6. Add a backup schedule and test a full restore into a separate database before production launch.

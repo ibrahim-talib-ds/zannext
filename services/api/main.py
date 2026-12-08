@@ -609,7 +609,7 @@ def list_product_reviews(
 # =====================================================================
 import uuid
 from datetime import datetime, timedelta, timezone
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from security import hash_password, create_access_token, create_refresh_token
 
 
@@ -621,7 +621,11 @@ class SignupRequest(BaseModel):
 
 
 def _store_refresh_token(cur, user_id: str, raw_token: str) -> None:
-    """Store the argon2 hash of a refresh token in auth_tokens."""
+    """Store a refresh-token hash and prune tokens that can no longer be used."""
+    cur.execute(
+        "DELETE FROM auth_tokens WHERE expires_at < now() "
+        "AND (revoked_at IS NULL OR revoked_at < now() - interval '90 days')"
+    )
     token_hash = hash_password(raw_token)
     expires = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_DAYS)
     cur.execute(
@@ -641,8 +645,9 @@ def signup(request: Request, body: SignupRequest):
     if len(body.password) < 8:
         raise HTTPException(status_code=400, detail="password must be at least 8 characters")
 
+    normalized_email = str(body.email).strip().lower()
     with get_conn() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM users WHERE email = %s", (body.email,))
+        cur.execute("SELECT id FROM users WHERE lower(email) = %s", (normalized_email,))
         if cur.fetchone():
             raise HTTPException(status_code=409, detail="email already registered")
 
@@ -653,7 +658,7 @@ def signup(request: Request, body: SignupRequest):
             "INSERT INTO users (id, email, display_name, phone_number, password_hash, is_admin, is_online, created_at) "
             "VALUES (%s, %s, %s, %s, %s, FALSE, TRUE, now()) "
             "RETURNING id, email, display_name, phone_number, is_admin, created_at",
-            (user_id, body.email, body.display_name, body.phone_number, password_hash),
+            (user_id, normalized_email, body.display_name, body.phone_number, password_hash),
         )
         user_row = cur.fetchone()
 
@@ -708,12 +713,13 @@ def login(request: Request, body: LoginRequest):
     """
     Verify email + password, issue fresh access + refresh tokens.
     """
+    normalized_email = str(body.email).strip().lower()
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT id, email, display_name, is_admin, password_hash, created_at, "
             "COALESCE(is_suspended, FALSE) AS is_suspended "
-            "FROM users WHERE email = %s",
-            (body.email,),
+            "FROM users WHERE lower(email) = %s",
+            (normalized_email,),
         )
         user = cur.fetchone()
         if not user or not user["password_hash"]:
@@ -881,11 +887,12 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest):
     debug_token = None
     debug_url = None
     debug_mode = _os.getenv("DEBUG", "0") == "1"
+    normalized_email = str(body.email).strip().lower()
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT id FROM users WHERE email = %s",
-            (body.email,),
+            "SELECT id FROM users WHERE lower(email) = %s",
+            (normalized_email,),
         )
         row = cur.fetchone()
 
@@ -908,7 +915,7 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest):
             )
 
             # 📧 Send the email (works even in prod)
-            await send_reset_email(body.email, reset_url)
+            await send_reset_email(normalized_email, reset_url)
 
             if debug_mode:
                 # DEV MODE — print the reset link so you can test the flow
@@ -1215,6 +1222,217 @@ class OrderStatusUpdate(BaseModel):
     note: str | None = None
 
 
+class CartItemCreate(BaseModel):
+    product_id: str
+    quantity: int = Field(default=1, ge=1, le=99)
+
+
+class CartItemUpdate(BaseModel):
+    quantity: int = Field(ge=1, le=99)
+
+
+class CartCheckoutRequest(BaseModel):
+    buyer_phone: str
+    address: str
+    buyer_notes: str | None = None
+
+
+def _lock_user_cart(cur, user_id: str) -> None:
+    """Serialize cart mutations for one buyer without blocking other buyers."""
+    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (user_id,))
+
+
+@app.get("/cart", tags=["cart"])
+def list_cart(user: dict = Depends(get_current_user)):
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT ci.id, ci.product_id, ci.quantity, ci.created_at, ci.updated_at,
+                      p.name AS product_name, p.price, p.images, p.stock, p.status,
+                      p.seller_id, p.seller_name
+               FROM cart_items ci
+               LEFT JOIN products p ON p.id = ci.product_id
+               WHERE ci.user_id = %s
+               ORDER BY ci.updated_at DESC""",
+            (user["id"],),
+        )
+        return cur.fetchall()
+
+
+@app.post("/cart/items", tags=["cart"], status_code=201)
+def add_cart_item(body: CartItemCreate, user: dict = Depends(get_current_user)):
+    with get_conn() as conn, conn.cursor() as cur:
+        _lock_user_cart(cur, user["id"])
+        cur.execute(
+            "SELECT id, seller_id, name, stock, status FROM products WHERE id = %s FOR UPDATE",
+            (body.product_id,),
+        )
+        product = cur.fetchone()
+        if not product or product["status"] != "active":
+            raise HTTPException(status_code=404, detail="product is not available")
+        if product["seller_id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="you cannot add your own product")
+        stock = int(product["stock"] or 0)
+        if stock < 1:
+            raise HTTPException(status_code=409, detail="product is out of stock")
+
+        cur.execute(
+            "SELECT id, quantity FROM cart_items WHERE user_id = %s AND product_id = %s FOR UPDATE",
+            (user["id"], body.product_id),
+        )
+        existing = cur.fetchone()
+        quantity = int(existing["quantity"] if existing else 0) + body.quantity
+        if quantity > stock:
+            raise HTTPException(status_code=409, detail=f"only {stock} unit(s) are available")
+        if existing:
+            cur.execute(
+                "UPDATE cart_items SET quantity = %s, updated_at = now() "
+                "WHERE id = %s RETURNING *",
+                (quantity, existing["id"]),
+            )
+        else:
+            cur.execute(
+                "INSERT INTO cart_items (id, user_id, product_id, quantity) "
+                "VALUES (%s, %s, %s, %s) RETURNING *",
+                (uuid.uuid4().hex, user["id"], body.product_id, quantity),
+            )
+        row = cur.fetchone()
+        conn.commit()
+    return row
+
+
+@app.patch("/cart/items/{item_id}", tags=["cart"])
+def update_cart_item(item_id: str, body: CartItemUpdate, user: dict = Depends(get_current_user)):
+    with get_conn() as conn, conn.cursor() as cur:
+        _lock_user_cart(cur, user["id"])
+        cur.execute(
+            """SELECT ci.product_id FROM cart_items ci
+               WHERE ci.id = %s AND ci.user_id = %s""",
+            (item_id, user["id"]),
+        )
+        item = cur.fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="cart item not found")
+        cur.execute(
+            "SELECT stock, status FROM products WHERE id = %s FOR UPDATE",
+            (item["product_id"],),
+        )
+        product = cur.fetchone()
+        if not product or product["status"] != "active":
+            raise HTTPException(status_code=409, detail="product is no longer available")
+        if body.quantity > int(product["stock"] or 0):
+            raise HTTPException(status_code=409, detail="requested quantity exceeds available stock")
+        cur.execute(
+            "UPDATE cart_items SET quantity = %s, updated_at = now() "
+            "WHERE id = %s AND user_id = %s RETURNING *",
+            (body.quantity, item_id, user["id"]),
+        )
+        row = cur.fetchone()
+        conn.commit()
+    return row
+
+
+@app.delete("/cart/items/{item_id}", tags=["cart"])
+def remove_cart_item(item_id: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn, conn.cursor() as cur:
+        _lock_user_cart(cur, user["id"])
+        cur.execute(
+            "DELETE FROM cart_items WHERE id = %s AND user_id = %s RETURNING id",
+            (item_id, user["id"]),
+        )
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="cart item not found")
+        conn.commit()
+    return {"deleted": True}
+
+
+@app.delete("/cart", tags=["cart"])
+def clear_cart(user: dict = Depends(get_current_user)):
+    with get_conn() as conn, conn.cursor() as cur:
+        _lock_user_cart(cur, user["id"])
+        cur.execute("DELETE FROM cart_items WHERE user_id = %s", (user["id"],))
+        deleted = cur.rowcount
+        conn.commit()
+    return {"deleted_count": deleted}
+
+
+@app.post("/cart/checkout", tags=["cart"], status_code=201)
+def checkout_cart(body: CartCheckoutRequest, user: dict = Depends(get_current_user)):
+    """Atomically create one authoritative order per cart line and clear the cart."""
+    phone = body.buyer_phone.strip()
+    address = body.address.strip()
+    if len(phone) < 7 or len(phone) > 32:
+        raise HTTPException(status_code=400, detail="valid buyer_phone required")
+    if not address:
+        raise HTTPException(status_code=400, detail="delivery address required")
+
+    created_orders = []
+    total_amount = 0
+    with get_conn() as conn, conn.cursor() as cur:
+        _lock_user_cart(cur, user["id"])
+        cur.execute(
+            "SELECT id, product_id, quantity FROM cart_items "
+            "WHERE user_id = %s ORDER BY product_id FOR UPDATE",
+            (user["id"],),
+        )
+        items = cur.fetchall()
+        if not items:
+            raise HTTPException(status_code=400, detail="your cart is empty")
+
+        for item in items:
+            quantity = int(item["quantity"])
+            cur.execute(
+                """SELECT id, seller_id, seller_name, name, price, images, stock, status
+                   FROM products WHERE id = %s FOR UPDATE""",
+                (item["product_id"],),
+            )
+            product = cur.fetchone()
+            if not product or product["status"] != "active":
+                raise HTTPException(status_code=409, detail="a cart product is no longer available")
+            if product["seller_id"] == user["id"]:
+                raise HTTPException(status_code=400, detail="your cart contains your own product")
+            if int(product["stock"] or 0) < quantity:
+                raise HTTPException(status_code=409, detail=f"insufficient stock for {product['name']}")
+
+            cur.execute(
+                "UPDATE products SET stock = stock - %s "
+                "WHERE id = %s AND stock >= %s RETURNING stock",
+                (quantity, product["id"], quantity),
+            )
+            if not cur.fetchone():
+                raise HTTPException(status_code=409, detail=f"insufficient stock for {product['name']}")
+
+            order_id = uuid.uuid4().hex
+            line_total = product["price"] * quantity
+            total_amount += line_total
+            history = [{
+                "status": "pending",
+                "note": "Order placed from cart",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }]
+            cur.execute(
+                """INSERT INTO orders (
+                    id, buyer_id, seller_id, product_id, buyer_name, buyer_phone,
+                    buyer_notes, seller_name, product_name, item_images, price,
+                    address, status, status_history, created_at, total_items
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, 'pending', %s, now(), %s
+                ) RETURNING *""",
+                (
+                    order_id, user["id"], product["seller_id"], product["id"],
+                    user.get("display_name") or "Customer", phone, body.buyer_notes,
+                    product["seller_name"], product["name"], product["images"] or [],
+                    line_total, address, Jsonb(history), quantity,
+                ),
+            )
+            created_orders.append(cur.fetchone())
+
+        cur.execute("DELETE FROM cart_items WHERE user_id = %s", (user["id"],))
+        conn.commit()
+
+    return {"orders": created_orders, "order_count": len(created_orders), "total_amount": total_amount}
+
+
 def _allowed_next_order_statuses(current: str, user: dict, order: dict) -> set[str]:
     """Return the state transitions permitted for this order participant."""
     allowed_statuses = {"pending", "confirmed", "shipped", "delivered", "cancelled"}
@@ -1310,7 +1528,7 @@ def update_order_status(
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT buyer_id, seller_id, product_id, status, status_history "
+            "SELECT buyer_id, seller_id, product_id, status, status_history, total_items "
             "FROM orders WHERE id = %s FOR UPDATE",
             (order_id,),
         )
@@ -1339,8 +1557,8 @@ def update_order_status(
         # A cancelled order releases its reserved unit exactly once.
         if requested == "cancelled" and row["product_id"]:
             cur.execute(
-                "UPDATE products SET stock = COALESCE(stock, 0) + 1 WHERE id = %s",
-                (row["product_id"],),
+                "UPDATE products SET stock = COALESCE(stock, 0) + %s WHERE id = %s",
+                (max(1, int(row.get("total_items") or 1)), row["product_id"]),
             )
         conn.commit()
 
@@ -2689,7 +2907,7 @@ def zannext_internal_notify(
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT buyer_id, seller_id FROM orders WHERE id = %s",
+            "SELECT buyer_id, seller_id, product_id FROM orders WHERE id = %s",
             (body.order_id,),
         )
         order = cur.fetchone()
@@ -2704,7 +2922,7 @@ def zannext_internal_notify(
         cur.execute(
             "INSERT INTO notifications (id, user_id, title, body, type, product_id, is_read, created_at) "
             "VALUES (%s, %s, %s, %s, %s, %s, FALSE, now())",
-            (uuid.uuid4().hex, body.user_id, title, message, body.type, body.order_id),
+            (uuid.uuid4().hex, body.user_id, title, message, body.type, order["product_id"]),
         )
         conn.commit()
 

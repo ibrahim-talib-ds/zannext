@@ -78,3 +78,15 @@ The SQL in `apps/mobile/migration/schema.sql` is a historical migration baseline
 There is one active Firebase config at `apps/mobile/firebase.json`. Its `functions` source is `apps/mobile/functions`, which contains the allowlisted image proxy used by Flutter Web. The active Firestore rules deny all client reads and writes because the application data path is FastAPI/PostgreSQL. The former permissive Firestore rules and old Stripe Functions are archived under `docs/legacy/`; do not deploy them.
 
 After verifying the Firebase project, environment and image-host allowlist, deploy deliberately from `apps/mobile` with `firebase deploy --only functions,firestore:rules,hosting`. This command has not been run as part of the cleanup.
+
+## Database migrations
+
+For an existing database, run `cd services/api && python migrate.py`. For a brand-new empty database, create the database first, configure `.env`, then run `python bootstrap_db.py`; this loads `migrations/000_baseline.sql` and applies subsequent migrations. The bootstrap script refuses to run if public tables already exist.
+
+
+## Commerce workflow
+
+- Buyer cart endpoints are authenticated under `/cart` and `/cart/items`.
+- Cart checkout creates one order per cart line, reserves stock in the same database transaction, and clears the cart only after all order rows are written.
+- Cancellation restores the reserved quantity from `orders.total_items`.
+- Cash on delivery is the only enabled payment option. Do not enable card-entry fields or accept client-side card details until a server-authoritative payment provider and webhook verification are implemented.

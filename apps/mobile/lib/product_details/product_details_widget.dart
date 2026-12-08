@@ -4,6 +4,7 @@ import '/components/report_sheet_widget.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
 import '/repositories/chat_repository.dart';
+import '/repositories/cart_repository.dart';
 import '/repositories/product_repository.dart';
 import '/repositories/review_repository.dart';
 import '/models/chat.dart';
@@ -1626,53 +1627,86 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget> {
   // ═══════════════════════════════════════════════════════════
   Widget _buyNowBtn(BuildContext context, InventoryRecord p) {
     final isOwner = p.sellersId == currentUserReference;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: isOwner
-          ? () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(FFLocalizations.of(context).getText('pd_cant_buy_own')),
-                ),
-              );
-            }
-          : () => _openBuyNow(context, p),
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [kGreen, kGreenDeep],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: kGreen.withOpacity(0.35),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+    return Row(
+      children: [
+        _iconBarBtn(
+          icon: Icons.add_shopping_cart_rounded,
+          onTap: () => _addToCart(context, p),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.shopping_cart_checkout_rounded,
-                color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              FFLocalizations.of(context).getText('pd_buy_now'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.3,
+        const SizedBox(width: 8),
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: isOwner
+                ? () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(FFLocalizations.of(context).getText('pd_cant_buy_own')),
+                      ),
+                    );
+                  }
+                : () => _openBuyNow(context, p),
+            child: Container(
+              height: 52,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [kGreen, kGreenDeep],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: kGreen.withOpacity(0.35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.shopping_cart_checkout_rounded,
+                      color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    FFLocalizations.of(context).getText('pd_buy_now'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
+  }
+
+  Future<void> _addToCart(BuildContext context, InventoryRecord product) async {
+    if (product.sellersId == currentUserReference) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You cannot add your own product to the cart.')),
+      );
+      return;
+    }
+    try {
+      await CartRepository.add(product.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Added to your cart.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is zannext_api.ApiException
+          ? error.message
+          : 'Could not add this product to your cart.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<void> _openBuyNow(BuildContext ctx, InventoryRecord p) async {

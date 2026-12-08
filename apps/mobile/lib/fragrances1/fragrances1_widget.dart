@@ -7,6 +7,7 @@ import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_radio_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/utils/responsive.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/flutter_flow/form_field_controller.dart';
 import '/flutter_flow/upload_data.dart';
@@ -683,7 +684,7 @@ class _Fragrances1WidgetState extends State<Fragrances1Widget> {
                                                 padding: EdgeInsets.zero,
                                                 gridDelegate:
                                                     SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount: 3,
+                                                  crossAxisCount: Responsive.productCols(context),
                                                   crossAxisSpacing: 10.0,
                                                   mainAxisSpacing: 10.0,
                                                   childAspectRatio: 1.0,

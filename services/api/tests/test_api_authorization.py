@@ -9,6 +9,7 @@ from deps import get_current_user, get_optional_user
 from main import (
     OrderCreate,
     OrderUpdate,
+    CartItemCreate,
     ReviewCreate,
     _allowed_next_order_statuses,
     app,
@@ -41,6 +42,12 @@ class ApiAuthorizationTests(unittest.TestCase):
             ("GET", "/support/thread-id/messages"),
             ("GET", "/search/history?user_id=another-user"),
             ("POST", "/orders"),
+            ("GET", "/cart"),
+            ("POST", "/cart/items"),
+            ("PATCH", "/cart/items/cart-item-id"),
+            ("DELETE", "/cart/items/cart-item-id"),
+            ("DELETE", "/cart"),
+            ("POST", "/cart/checkout"),
             ("POST", "/products/product-id/reviews"),
             ("POST", "/notifications/read-all"),
             ("POST", "/notifications"),
@@ -229,6 +236,53 @@ class ApiAuthorizationTests(unittest.TestCase):
                     {"id": "seller-1", "display_name": "Seller"},
                 )
         self.assertEqual(raised.exception.status_code, 403)
+
+    def test_passwordless_account_login_fails_cleanly(self):
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, *_args):
+                pass
+
+            def fetchone(self):
+                return {
+                    "id": "passwordless-user",
+                    "email": "passwordless@example.com",
+                    "display_name": "Passwordless",
+                    "is_admin": False,
+                    "password_hash": None,
+                    "created_at": None,
+                    "is_suspended": False,
+                }
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        with patch("main.get_conn", return_value=FakeConnection()):
+            response = self.client.post(
+                "/auth/login",
+                json={"email": "passwordless@example.com", "password": "valid-length-password"},
+            )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"], "invalid credentials")
+
+    def test_cart_quantity_is_bounded(self):
+        with self.assertRaises(Exception):
+            CartItemCreate(product_id="product-1", quantity=0)
+        with self.assertRaises(Exception):
+            CartItemCreate(product_id="product-1", quantity=100)
+        self.assertEqual(CartItemCreate(product_id="product-1", quantity=2).quantity, 2)
 
 
 if __name__ == "__main__":

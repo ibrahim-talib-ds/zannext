@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'flutter_flow/nav/nav.dart';
 import 'index.dart';
+import 'cart/cart_widget.dart';
 
 import 'backend/stripe/payment_manager.dart';
 import 'services/push_service.dart';
@@ -242,6 +243,12 @@ class _NavBarPageState extends State<NavBarPage> {
     final tabs = {
       'Home': HomeWidget(),
       'Save': WishlistWidget(),
+      'Cart': CartWidget(
+        onContinueShopping: () => safeSetState(() {
+          _currentPage = null;
+          _currentPageName = 'Home';
+        }),
+      ),
       'Add': SelectAdWidget(),
       'Messages': MessagelistWidget(),
       'Profile': ProfileWidget(),
@@ -399,6 +406,11 @@ class _DesktopNavigationRail extends StatelessWidget {
             label: Text('Saved'),
           ),
           NavigationRailDestination(
+            icon: Icon(Icons.shopping_cart_outlined),
+            selectedIcon: Icon(Icons.shopping_cart_rounded),
+            label: Text('Cart'),
+          ),
+          NavigationRailDestination(
             icon: Icon(Icons.add_circle_outline_rounded),
             selectedIcon: Icon(Icons.add_circle_rounded),
             label: Text('Post ad'),
@@ -441,11 +453,7 @@ class _BottomNavBar extends StatelessWidget {
     final activeBg = primary.withOpacity(0.12);
 
     return Visibility(
-      visible: responsiveVisibility(
-        context: context,
-        tabletLandscape: false,
-        desktop: false,
-      ),
+      visible: MediaQuery.sizeOf(context).width < 768,
       child: Container(
         decoration: BoxDecoration(
           color: bg,
@@ -490,29 +498,40 @@ class _BottomNavBar extends StatelessWidget {
                   muted: muted,
                   activeBg: activeBg,
                 ),
+                _navItem(
+                  context: context,
+                  index: 2,
+                  icon: Icons.shopping_cart_outlined,
+                  activeIcon: Icons.shopping_cart_rounded,
+                  label: 'Cart',
+                  isActive: currentIndex == 2,
+                  primary: primary,
+                  muted: muted,
+                  activeBg: activeBg,
+                ),
                 _centerAddButton(
                   context: context,
-                  onTap: () => onTap(2),
+                  onTap: () => onTap(3),
                   primary: primary,
                 ),
                 _navItem(
                   context: context,
-                  index: 3,
+                  index: 4,
                   icon: Icons.chat_bubble_outline_rounded,
                   activeIcon: Icons.chat_bubble_rounded,
                   label: 'Messages',
-                  isActive: currentIndex == 3,
+                  isActive: currentIndex == 4,
                   primary: primary,
                   muted: muted,
                   activeBg: activeBg,
                 ),
                 _navItem(
                   context: context,
-                  index: 4,
+                  index: 5,
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
                   label: 'Profile',
-                  isActive: currentIndex == 4,
+                  isActive: currentIndex == 5,
                   primary: primary,
                   muted: muted,
                   activeBg: activeBg,
