@@ -64,6 +64,7 @@ For Android, use an emulator or device and configure the API base URL for that d
 - [System architecture](docs/architecture.md)
 - [Database model](docs/database.md)
 - [Development and operations](docs/development.md)
+- [Initial engineering audit](docs/audit/initial-audit.md)
 
 ## Security and data safety
 
