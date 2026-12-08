@@ -82,7 +82,7 @@ The desktop web experience also needs a deliberate responsive design pass. The c
 
 ## Important safety rule
 
-Do not run destructive database migrations, delete Firebase projects, remove Firebase configuration, or bulk-delete legacy FlutterFlow code until a verified backup exists and the active runtime dependencies are known. The old GitHub repositories (`zan-next-app` and `zannext-backend`) remain as historical backups and have not been deleted or archived yet; the unified `zannext` repository is the active source of truth.
+Do not run destructive database migrations, delete Firebase projects, remove Firebase configuration, or bulk-delete legacy FlutterFlow code until a verified backup exists and the active runtime dependencies are known. The old GitHub repositories (`zan-next-app` and `zannext-backend`) are archived as read-only historical backups; the unified private `zannext` repository is the only active source of truth.
 
 
 ## Remediation log — 2026-12-08
