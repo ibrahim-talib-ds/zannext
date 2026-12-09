@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from config import settings
+from migration_config import migration_db_user, migration_db_password
 from psycopg import connect
 
 MIGRATIONS = Path(__file__).parent / "migrations"
@@ -20,15 +21,15 @@ def connection_kwargs() -> dict:
         "host": settings.DB_HOST,
         "port": settings.DB_PORT,
         "dbname": settings.DB_NAME,
-        "user": settings.DB_USER,
-        "password": settings.DB_PASSWORD,
+        "user": migration_db_user,
+        "password": migration_db_password,
         "connect_timeout": 10,
     }
 
 
 def psql_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["PGPASSWORD"] = settings.DB_PASSWORD
+    env["PGPASSWORD"] = migration_db_password
     return env
 
 
@@ -54,7 +55,7 @@ def main() -> None:
             "psql", "--no-psqlrc", "--single-transaction", "--set", "ON_ERROR_STOP=1",
             "--host", settings.DB_HOST,
             "--port", str(settings.DB_PORT),
-            "--username", settings.DB_USER,
+            "--username", migration_db_user,
             "--dbname", settings.DB_NAME,
             "--file", str(path),
         ]

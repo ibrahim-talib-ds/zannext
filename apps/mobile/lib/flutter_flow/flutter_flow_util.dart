@@ -3,6 +3,7 @@ import '/services/app_language.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '/services/api_client.dart';
 import 'package:flutter/services.dart';
 import 'package:collection/collection.dart';
 import 'package:from_css_color/from_css_color.dart';
@@ -530,13 +531,11 @@ extension StatefulWidgetExtensions on State<StatefulWidget> {
   }
 }
 
-/// Routes web image requests through the allowlisted Firebase image proxy.
+/// Routes web image requests through the allowlisted FastAPI image proxy.
 /// Native platforms load the source URL directly.
 String getCORSProxyUrl(String path) {
   if (!kIsWeb) return path;
-  const proxyUrl =
-      'https://us-central1-zannext-f6ff1.cloudfunctions.net/corsProxy?url=';
-  return '$proxyUrl${Uri.encodeComponent(path)}';
+  return '${ApiClient.baseUrl}/images/proxy?url=${Uri.encodeQueryComponent(path)}';
 }
 
 Brightness? _lastBrightness;

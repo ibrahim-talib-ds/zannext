@@ -1,5 +1,3 @@
-
-
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
@@ -83,13 +81,10 @@ const List<String> kMasterCategories = [
   'Physical Gifts',
 ];
 
-/// Read at build time — never hardcode your real key in source.
-/// Run with:  flutter run --dart-define=IMGBB_KEY=your_actual_key
-
 /// ZanNext — Add Product page
 /// Seller flow: user has already picked Main Category + Subcategory.
 /// This page collects product details, uploads photos to Cloudinary,
-/// then writes the doc to Firestore.
+/// then creates the product through FastAPI and PostgreSQL.
 class AddProductWidget extends StatefulWidget {
   const AddProductWidget({super.key});
 
@@ -166,7 +161,8 @@ class _AddProductWidgetState extends State<AddProductWidget> {
       final savedPhone = (seller.phoneNumber ?? '').trim();
 
       safeSetState(() {
-        if (savedLocation.isNotEmpty && _model.locationController!.text.isEmpty) {
+        if (savedLocation.isNotEmpty &&
+            _model.locationController!.text.isEmpty) {
           _model.locationController!.text = savedLocation;
         }
         if (savedPhone.isNotEmpty && _model.whatsappController!.text.isEmpty) {
@@ -210,15 +206,13 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                   key: _model.formKey,
                   autovalidateMode: AutovalidateMode.disabled,
                   child: SingleChildScrollView(
-                    padding:
-                        const EdgeInsetsDirectional.fromSTEB(0, 8, 0, 20),
+                    padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 0, 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _sectionTitle(context, 'Photos'),
                         _buildPhotoSection(context),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Product Details'),
                         _buildTextField(
                           context,
@@ -302,7 +296,6 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                           ],
                         ),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Attributes (optional)'),
                         _buildTextField(
                           context,
@@ -340,7 +333,6 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                           icon: Icons.workspace_premium_outlined,
                         ),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Condition & Gender'),
                         Row(
                           children: [
@@ -374,14 +366,13 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                                   'Girls',
                                   'Baby',
                                 ],
-                                onChanged: (v) => safeSetState(
-                                    () => _model.genderValue = v),
+                                onChanged: (v) =>
+                                    safeSetState(() => _model.genderValue = v),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Shipping'),
                         _buildDropdown(
                           context,
@@ -395,8 +386,8 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                             '1 week',
                             '1-2 weeks',
                           ],
-                          onChanged: (v) => safeSetState(
-                              () => _model.shippingDaysValue = v),
+                          onChanged: (v) =>
+                              safeSetState(() => _model.shippingDaysValue = v),
                         ),
                         const SizedBox(height: 14),
                         _buildTextField(
@@ -408,7 +399,6 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                           icon: Icons.location_on_outlined,
                         ),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Contact'),
                         _autoFillHint(context),
                         _buildTextField(
@@ -431,11 +421,9 @@ class _AddProductWidgetState extends State<AddProductWidget> {
                           keyboardType: TextInputType.phone,
                         ),
                         const SizedBox(height: 22),
-
                         _sectionTitle(context, 'Visibility'),
                         _visibilityInfoCard(context),
                         const SizedBox(height: 28),
-
                         _buildPostButton(context, subCategory),
                         const SizedBox(height: 20),
                       ],
@@ -652,8 +640,7 @@ class _AddProductWidgetState extends State<AddProductWidget> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
@@ -741,13 +728,11 @@ class _AddProductWidgetState extends State<AddProductWidget> {
     logFirebaseEvent('ADD_PRODUCT_pick_photos');
     try {
       final selectedMedia = await selectMedia(
-        maxWidth: 1280,           // smaller = faster
+        maxWidth: 1280, // smaller = faster
         maxHeight: 1280,
-        imageQuality: 65,         // strong compression
-        mediaSource: fromCamera
-            ? MediaSource.camera
-            : MediaSource.photoGallery,
-        multiImage: !fromCamera,  // camera = 1 photo, gallery = many
+        imageQuality: 65, // strong compression
+        mediaSource: fromCamera ? MediaSource.camera : MediaSource.photoGallery,
+        multiImage: !fromCamera, // camera = 1 photo, gallery = many
       );
 
       if (selectedMedia == null || selectedMedia.isEmpty) return;
@@ -782,8 +767,7 @@ class _AddProductWidgetState extends State<AddProductWidget> {
             if (!mounted) return;
             safeSetState(() {
               _model.uploadDone = _model.uploadDone + 1;
-              _model.uploadProgress =
-                  _model.uploadDone / _model.uploadTotal;
+              _model.uploadProgress = _model.uploadDone / _model.uploadTotal;
             });
           },
         ));
@@ -850,8 +834,7 @@ class _AddProductWidgetState extends State<AddProductWidget> {
         ),
         child: Row(
           children: [
-            Icon(Icons.auto_awesome_rounded,
-                color: theme.primary, size: 16),
+            Icon(Icons.auto_awesome_rounded, color: theme.primary, size: 16),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

@@ -15,8 +15,7 @@ final _isProd = false;
 
 // Stripe Credentials
 const _kProdStripePublishableKey = '';
-const _kTestStripePublishableKey =
-    'pk_test_51SrbNvIJ0gplBqbmBpPcdNj9AzmzZ2hmtE5HB8ViTVUqpfwQKgBr5kaiawo32L2SRnp2lG4w1w2cAU0NRjK9Dq0b008lHymDrV';
+const _kTestStripePublishableKey = 'pk_test_REDACTED_LEGACY_KEY';
 const _kAppleMerchantId = '';
 
 String stripePublishableKey() =>

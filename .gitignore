@@ -2,9 +2,11 @@
 .env
 .env.*
 !.env.example
+!.env.migrations.example
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.migrations.example
 firebase-keys/
 **/service-account*.json
 **/*service_account*.json

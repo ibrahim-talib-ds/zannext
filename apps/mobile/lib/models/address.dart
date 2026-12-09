@@ -5,6 +5,7 @@ class Address {
   final String userId;
   final String? label;
   final String? city;
+  final String? region;
   final String? district;
   final String? streetAddress;
   final String? houseNo;
@@ -18,6 +19,7 @@ class Address {
     required this.userId,
     this.label,
     this.city,
+    this.region,
     this.district,
     this.streetAddress,
     this.houseNo,
@@ -32,13 +34,16 @@ class Address {
         userId: json['user_id'] as String,
         label: json['label'] as String?,
         city: json['city'] as String?,
+        region: json['region'] as String?,
         district: json['district'] as String?,
         streetAddress: json['street_address'] as String?,
         houseNo: json['house_no'] as String?,
         landmark: json['landmark'] as String?,
         phone: json['phone'] as String?,
         notes: json['notes'] as String?,
-        createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'] as String) : null,
+        createdAt: json['created_at'] != null
+            ? DateTime.tryParse(json['created_at'] as String)
+            : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -46,6 +51,7 @@ class Address {
         'user_id': userId,
         'label': label,
         'city': city,
+        'region': region,
         'district': district,
         'street_address': streetAddress,
         'house_no': houseNo,

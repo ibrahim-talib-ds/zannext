@@ -36,29 +36,24 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
   }
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
-  Color get _bg     => _isDark ? const Color(0xFF121212) : const Color(0xFFF5F7F8);
-  Color get _card   => _isDark ? const Color(0xFF1E1E1E) : Colors.white;
-  Color get _text   => _isDark ? Colors.white : const Color(0xFF111827);
-  Color get _muted  => _isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
-  Color get _border => _isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE5E7EB);
+  Color get _bg => _isDark ? const Color(0xFF121212) : const Color(0xFFF5F7F8);
+  Color get _card => _isDark ? const Color(0xFF1E1E1E) : Colors.white;
+  Color get _text => _isDark ? Colors.white : const Color(0xFF111827);
+  Color get _muted =>
+      _isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
+  Color get _border =>
+      _isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE5E7EB);
 
   List<String> get _districts {
-    final r = _model.selectedRegion;
-    if (r == null || !kTanzaniaLocations.containsKey(r)) return const [];
-    return kTanzaniaLocations[r]!.keys.toList();
-  }
-
-  List<String> get _wards {
-    final r = _model.selectedRegion;
-    final d = _model.selectedDistrict;
-    if (r == null || d == null) return const [];
-    return kTanzaniaLocations[r]?[d] ?? const [];
+    final region = _model.selectedRegion;
+    if (region == null) return const [];
+    return kZanzibarLocations[region] ?? const [];
   }
 
   bool get _canSave =>
       _model.selectedRegion != null &&
       _model.selectedDistrict != null &&
-      _model.selectedWard != null &&
+      (_model.selectedWard?.trim().isNotEmpty ?? false) &&
       !_model.saving;
 
   // ─── Save location ────────────────────────────────────────
@@ -80,15 +75,17 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
         await AddressRepository.create({
           'user_id': uid,
           'city': ward,
+          'region': region,
           'district': district,
-          'street_address': '$ward, $district',
+          'street_address': '$ward, $district, $region',
           'label': 'Home',
         });
       } else {
         await AddressRepository.update(existing.first.id, {
           'city': ward,
+          'region': region,
           'district': district,
-          'street_address': '$ward, $district',
+          'street_address': '$ward, $district, $region',
         });
       }
 
@@ -96,6 +93,7 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
       try {
         await UserRepository.update(uid, {
           'city': ward,
+          'region': region,
           'district': district,
         });
       } catch (_) {
@@ -105,7 +103,8 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${FFLocalizations.of(context).getText('loc_saved_prefix')}$displayCity'),
+          content: Text(
+              '${FFLocalizations.of(context).getText('loc_saved_prefix')}$displayCity'),
           backgroundColor: kGreen,
         ),
       );
@@ -115,7 +114,8 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
       safeSetState(() => _model.saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${FFLocalizations.of(context).getText('loc_save_failed')}$e'),
+          content: Text(
+              '${FFLocalizations.of(context).getText('loc_save_failed')}$e'),
           backgroundColor: FlutterFlowTheme.of(context).error,
         ),
       );
@@ -147,19 +147,23 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _sectionLabel(FFLocalizations.of(context).getText('loc_section_region')),
+                      _sectionLabel(FFLocalizations.of(context)
+                          .getText('loc_section_region')),
                       _dropdown(
-                        hint: FFLocalizations.of(context).getText('loc_hint_select_region'),
+                        hint: FFLocalizations.of(context)
+                            .getText('loc_hint_select_region'),
                         value: _model.selectedRegion,
-                        items: kTanzaniaLocations.keys.toList(),
+                        items: kZanzibarLocations.keys.toList(),
                         onChanged: (v) => safeSetState(() {
                           _model.selectedRegion = v;
                           _model.selectedDistrict = null;
                           _model.selectedWard = null;
+                          _model.shehiaController.clear();
                         }),
                       ),
                       const SizedBox(height: 14),
-                      _sectionLabel(FFLocalizations.of(context).getText('loc_section_district')),
+                      _sectionLabel(FFLocalizations.of(context)
+                          .getText('loc_section_district')),
                       _dropdown(
                         hint: _model.selectedRegion == null
                             ? 'Select region first'
@@ -170,19 +174,37 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
                         onChanged: (v) => safeSetState(() {
                           _model.selectedDistrict = v;
                           _model.selectedWard = null;
+                          _model.shehiaController.clear();
                         }),
                       ),
                       const SizedBox(height: 14),
-                      _sectionLabel(FFLocalizations.of(context).getText('loc_section_ward')),
-                      _dropdown(
-                        hint: _model.selectedDistrict == null
-                            ? FFLocalizations.of(context).getText('loc_hint_select_district_first')
-                            : FFLocalizations.of(context).getText('loc_hint_select_ward'),
-                        value: _model.selectedWard,
-                        items: _wards,
-                        enabled: _model.selectedDistrict != null,
-                        onChanged: (v) =>
-                            safeSetState(() => _model.selectedWard = v),
+                      _sectionLabel(FFLocalizations.of(context)
+                          .getText('loc_section_ward')),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: _card,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _border),
+                        ),
+                        padding:
+                            const EdgeInsetsDirectional.fromSTEB(12, 2, 12, 2),
+                        child: TextField(
+                          controller: _model.shehiaController,
+                          enabled: _model.selectedDistrict != null,
+                          textCapitalization: TextCapitalization.words,
+                          onChanged: (value) => safeSetState(() {
+                            _model.selectedWard = value.trim();
+                          }),
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: FFLocalizations.of(context)
+                                .getText('loc_hint_enter_shehia'),
+                            hintStyle: TextStyle(color: _muted, fontSize: 14),
+                            prefixIcon: Icon(Icons.place_outlined,
+                                color: _muted, size: 20),
+                          ),
+                          style: TextStyle(color: _text, fontSize: 14),
+                        ),
                       ),
                       const SizedBox(height: 22),
                       _saveButton(),
@@ -268,10 +290,9 @@ class _LocationModalWidgetState extends State<LocationModalWidget> {
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
-          hint: Text(hint,
-              style: TextStyle(color: _muted, fontSize: 14)),
-          icon: Icon(Icons.keyboard_arrow_down_rounded,
-              color: _muted, size: 22),
+          hint: Text(hint, style: TextStyle(color: _muted, fontSize: 14)),
+          icon:
+              Icon(Icons.keyboard_arrow_down_rounded, color: _muted, size: 22),
           dropdownColor: _card,
           style: TextStyle(color: _text, fontSize: 14),
           onChanged: enabled && items.isNotEmpty ? onChanged : null,

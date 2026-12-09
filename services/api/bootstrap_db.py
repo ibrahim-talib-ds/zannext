@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from config import settings
+from migration_config import migration_db_user, migration_db_password
 from psycopg import connect
 
 BASELINE = Path(__file__).parent / "migrations" / "000_baseline.sql"
@@ -17,8 +18,8 @@ def main() -> None:
         host=settings.DB_HOST,
         port=settings.DB_PORT,
         dbname=settings.DB_NAME,
-        user=settings.DB_USER,
-        password=settings.DB_PASSWORD,
+        user=migration_db_user,
+        password=migration_db_password,
         connect_timeout=10,
     ) as conn:
         with conn.cursor() as cur:
@@ -34,12 +35,12 @@ def main() -> None:
         )
 
     env = os.environ.copy()
-    env["PGPASSWORD"] = settings.DB_PASSWORD
+    env["PGPASSWORD"] = migration_db_password
     command = [
         "psql", "--no-psqlrc", "--single-transaction", "--set", "ON_ERROR_STOP=1",
         "--host", settings.DB_HOST,
         "--port", str(settings.DB_PORT),
-        "--username", settings.DB_USER,
+        "--username", migration_db_user,
         "--dbname", settings.DB_NAME,
         "--file", str(BASELINE),
     ]

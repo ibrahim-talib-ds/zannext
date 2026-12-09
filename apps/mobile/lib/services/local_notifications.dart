@@ -20,6 +20,12 @@ class LocalNotifications {
   }) async {
     if (_initialized) return;
 
+    // This plugin targets native platforms only. Do not block Flutter Web startup.
+    if (kIsWeb) {
+      _initialized = true;
+      return;
+    }
+
     // Android
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
 
@@ -76,6 +82,7 @@ class LocalNotifications {
     required String body,
     String? payload,
   }) async {
+    if (kIsWeb) return;
     if (!_initialized) {
       debugPrint('🔔 LocalNotifications.show called before init()');
       return;
@@ -117,6 +124,7 @@ class LocalNotifications {
 
   /// Cancel all visible notifications.
   static Future<void> cancelAll() async {
+    if (kIsWeb) return;
     await _plugin.cancelAll();
   }
 }

@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#0A3A22",
     "theme_color": "#1B7A4E",
-    "description": "A new Flutter project.",
+    "description": "Discover products, shop online, and connect with sellers on ZanNext.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

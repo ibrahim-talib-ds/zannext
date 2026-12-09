@@ -38,3 +38,4 @@ limits==5.8.0
 deprecated==3.0.0
 packaging==26.3
 wrapt==2.5.0
+httpx==0.28.1

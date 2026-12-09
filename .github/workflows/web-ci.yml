@@ -21,9 +21,12 @@ jobs:
           cache: true
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Analyze Dart source (legacy generated-code infos are non-fatal)
+        run: flutter analyze --no-pub --no-fatal-infos
       - name: Run Flutter widget tests
         run: flutter test --no-pub
       - name: Build responsive web target
-        run: flutter build web --release --no-wasm-dry-run
+        # CI validates compilation only. The reserved .invalid host is not a deployable API.
+        run: flutter build web --release --no-wasm-dry-run --dart-define=ZANNEXT_API_BASE_URL=https://api.invalid
       - name: Validate active Firebase Function syntax
         run: node --check functions/index.js

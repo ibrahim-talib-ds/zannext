@@ -609,6 +609,8 @@ class _SignUpWidgetState extends State<SignUpWidget>
       cursorColor: theme.primary,
       decoration: InputDecoration(
         hintText: '••••••••',
+        helperText: 'Use at least 8 characters',
+        helperStyle: theme.bodySmall.copyWith(color: theme.secondaryText),
         hintStyle: theme.bodyMedium.override(
           font: GoogleFonts.inter(
             fontWeight: FontWeight.w400,
@@ -671,7 +673,7 @@ class _SignUpWidgetState extends State<SignUpWidget>
       onPressed: (_model.isSubmitting ||
               _model.txtnameTextController.text.trim().isEmpty ||
               _model.txtemailTextController.text.trim().isEmpty ||
-              _model.textPassortTextController.text.isEmpty)
+              _model.textPassortTextController.text.length < 8)
           ? null
           : () async {
               logFirebaseEvent('SIGN_UP_PAGE_SIGN_UP_BTN_ON_TAP');

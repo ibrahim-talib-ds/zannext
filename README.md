@@ -76,4 +76,4 @@ For Android emulators, use `--dart-define=ZANNEXT_API_BASE_URL=http://10.0.2.2:8
 
 ## Project quality work
 
-The next engineering phase is a structured audit of the existing application: architecture, API contracts, authentication and authorization, database integrity, security, tests, performance, error handling, and responsive desktop web usability. Findings will be recorded and fixed in prioritized, reviewable changes rather than by broad rewrites.
+The current engineering phase is a structured audit of the application: architecture, API contracts, authentication and authorization, database integrity, security, tests, performance, error handling, and responsive desktop web usability. The initial security, cart, review, and responsive-shell fixes are documented in [the engineering audit](docs/audit/initial-audit.md); production payment integration, email verification, secret rotation, SEO/domain configuration, full desktop journey QA, and additional end-to-end coverage remain open.

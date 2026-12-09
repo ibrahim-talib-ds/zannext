@@ -80,6 +80,7 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `GET` | `/products/{product_id}/reviews` | reviews | Public | List Product Reviews |
 | `POST` | `/products/{product_id}/reviews` | reviews | Public | Create Review |
 | `POST` | `/products/{product_id}/view` | products | Public | Record Product View |
+| `GET` | `/ready` | general | Public | Readiness |
 | `POST` | `/reports` | reports | Public | Create Report |
 | `GET` | `/reviews` | reviews | Public | List All Reviews |
 | `DELETE` | `/reviews/{review_id}` | reviews | Public | Delete Review |
@@ -97,7 +98,7 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `DELETE` | `/wishlist/{product_id}` | wishlist | Public | Remove From Wishlist |
 | `POST` | `/wishlist/{product_id}` | wishlist | Public | Add To Wishlist |
 
-**Total:** 64 unique paths, 86 operations.
+**Total:** 65 unique paths, 87 operations.
 
 ## Status codes
 

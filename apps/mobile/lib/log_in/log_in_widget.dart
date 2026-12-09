@@ -306,10 +306,13 @@ class _LogInWidgetState extends State<LogInWidget>
                           ),
                         ],
                       ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                            24, 28, 24, 32),
-                        child: Column(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                                24, 28, 24, 32),
+                            child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -492,7 +495,9 @@ class _LogInWidgetState extends State<LogInWidget>
                                 ),
                               ),
                             ),
-                          ],
+                            ],
+                          ),
+                          ),
                         ),
                       ),
                     )

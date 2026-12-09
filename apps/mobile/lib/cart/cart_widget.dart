@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/cart_item.dart';
 import '../repositories/cart_repository.dart';
 import '../services/api_client.dart';
+import '../flutter_flow/internationalization.dart';
 
 class CartWidget extends StatefulWidget {
   const CartWidget({super.key, this.onContinueShopping});
@@ -91,7 +92,7 @@ class _CartWidgetState extends State<CartWidget> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delivery details'),
+        title: Text(FFLocalizations.of(context).getText('cart_delivery_arrangement')),
         content: SizedBox(
           width: 440,
           child: Form(
@@ -130,10 +131,12 @@ class _CartWidgetState extends State<CartWidget> {
                         labelText: 'Delivery notes (optional)'),
                   ),
                   const SizedBox(height: 12),
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('Payment: Cash on delivery',
-                        style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text(
+                      FFLocalizations.of(context).getText('cart_payment_notice'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ),
@@ -158,16 +161,15 @@ class _CartWidgetState extends State<CartWidget> {
 
     if (confirmed == true && mounted) {
       try {
-        final result = await CartRepository.checkout(
+        await CartRepository.checkout(
           buyerPhone: phone.text.trim(),
           address: address.text.trim(),
           buyerNotes: notes.text,
         );
         if (!mounted) return;
-        final count = result['order_count'] ?? 0;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('$count order(s) placed. Pay cash on delivery.')),
+              content: Text(FFLocalizations.of(context).getText('cart_request_success'))),
         );
         _reload();
       } catch (error) {
@@ -417,7 +419,7 @@ class _CartWidgetState extends State<CartWidget> {
                   style: const TextStyle(fontWeight: FontWeight.w700))
             ]),
             const SizedBox(height: 8),
-            Text('Delivery cost is confirmed by the seller.',
+            Text(FFLocalizations.of(context).getText('cart_delivery_fee_notice'),
                 style: theme.textTheme.bodySmall),
             const Divider(height: 24),
             Row(children: [
@@ -434,7 +436,7 @@ class _CartWidgetState extends State<CartWidget> {
             FilledButton.icon(
               onPressed: canCheckout ? _checkout : null,
               icon: const Icon(Icons.lock_outline_rounded),
-              label: const Text('Checkout · Cash on delivery'),
+              label: Text(FFLocalizations.of(context).getText('cart_request_button')),
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48)),
             ),

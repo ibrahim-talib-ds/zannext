@@ -2,7 +2,7 @@
 //
 // This used to call Firebase Cloud Functions for Stripe payment init.
 // After the Postgres migration, payment flows route through our FastAPI
-// backend (see lib/backend/stripe/payment_manager.dart).
+// backend (see docs/legacy/flutter/stripe/payment_manager.dart).
 //
 // The stub below keeps `makeCloudCall` alive so callers still compile
 // while we migrate the Stripe flow to hit `/payments/*` endpoints.

@@ -7,11 +7,17 @@ from fastapi.testclient import TestClient
 
 from deps import get_current_user, get_optional_user
 from main import (
+    AddressCreate,
+    AddressUpdate,
     OrderCreate,
     OrderUpdate,
     CartItemCreate,
+    RefreshRequest,
+    refresh as refresh_route,
     ReviewCreate,
     _allowed_next_order_statuses,
+    _revoke_refresh_token,
+    _token_lookup,
     app,
     create_review,
 )
@@ -24,6 +30,17 @@ class ApiAuthorizationTests(unittest.TestCase):
 
     def tearDown(self):
         app.dependency_overrides.clear()
+
+    def test_addresses_preserve_zanzibar_region_district_and_shehia(self):
+        payload = {
+            "label": "Home",
+            "city": "Jambiani",
+            "region": "Kusini Unguja",
+            "district": "Kusini",
+            "street_address": "Jambiani, Kusini, Kusini Unguja",
+        }
+        self.assertEqual(AddressCreate(**payload).region, "Kusini Unguja")
+        self.assertEqual(AddressUpdate(**payload).region, "Kusini Unguja")
 
     def test_private_reads_require_authentication(self):
         requests = [
@@ -95,6 +112,18 @@ class ApiAuthorizationTests(unittest.TestCase):
         for path in paths:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_image_proxy_rejects_non_https_and_unapproved_hosts(self):
+        insecure = self.client.get(
+            "/images/proxy",
+            params={"url": "http://res.cloudinary.com/example/image.jpg"},
+        )
+        unapproved = self.client.get(
+            "/images/proxy",
+            params={"url": "https://example.invalid/image.jpg"},
+        )
+        self.assertEqual(insecure.status_code, 400)
+        self.assertEqual(unapproved.status_code, 400)
 
     def test_health_endpoint_remains_public(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
@@ -283,6 +312,112 @@ class ApiAuthorizationTests(unittest.TestCase):
         with self.assertRaises(Exception):
             CartItemCreate(product_id="product-1", quantity=100)
         self.assertEqual(CartItemCreate(product_id="product-1", quantity=2).quantity, 2)
+
+    def test_readiness_is_public_and_checks_database(self):
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, query, *_args):
+                self.query = query
+
+            def fetchone(self):
+                return (1,)
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        with patch("main.get_conn", return_value=FakeConnection()):
+            response = self.client.get("/ready")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["database"], "ok")
+
+    def test_readiness_returns_503_when_database_is_unavailable(self):
+        with patch("main.get_conn", side_effect=RuntimeError("database offline")):
+            response = self.client.get("/ready")
+        self.assertEqual(response.status_code, 503)
+
+    def test_refresh_token_uses_selector_before_argon2_verification(self):
+        class FakeCursor:
+            def __init__(self):
+                self.row = {"id": "token-row", "token_hash": "argon2-hash"}
+                self.queries = []
+
+            def execute(self, query, params=None):
+                self.queries.append((query, params))
+
+            def fetchone(self):
+                row, self.row = self.row, None
+                return row
+
+        cursor = FakeCursor()
+        raw_token = "a-high-entropy-test-token"
+        with patch("main.verify_password", return_value=True):
+            self.assertTrue(_revoke_refresh_token(cursor, raw_token))
+        self.assertIn("token_lookup = %s", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], (_token_lookup(raw_token),))
+        self.assertIn("UPDATE auth_tokens SET revoked_at", cursor.queries[1][0])
+        self.assertEqual(len(_token_lookup(raw_token)), 64)
+
+    def test_refresh_endpoint_uses_indexed_token_selector(self):
+        class FakeCursor:
+            def __init__(self):
+                self.row = {"id": "token-row", "user_id": "user-1", "token_hash": "argon2-hash"}
+                self.queries = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, query, params=None):
+                self.queries.append((query, params))
+
+            def fetchone(self):
+                row, self.row = self.row, None
+                return row
+
+        class FakeConnection:
+            def __init__(self):
+                self.fake_cursor = FakeCursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return self.fake_cursor
+
+            def commit(self):
+                pass
+
+        connection = FakeConnection()
+        with patch("main.get_conn", return_value=connection), \
+             patch("main.verify_password", return_value=True), \
+             patch("main.create_access_token", return_value="new-access"), \
+             patch("main.create_refresh_token", return_value="new-refresh"), \
+             patch("main._store_refresh_token") as store:
+            result = refresh_route(RefreshRequest(refresh_token="opaque-refresh-token"))
+        self.assertEqual(result["refresh_token"], "new-refresh")
+        self.assertIn("token_lookup = %s", connection.fake_cursor.queries[0][0])
+        self.assertEqual(
+            connection.fake_cursor.queries[0][1],
+            (_token_lookup("opaque-refresh-token"),),
+        )
+        store.assert_called_once_with(connection.fake_cursor, "user-1", "new-refresh")
 
 
 if __name__ == "__main__":

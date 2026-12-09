@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     DB_HOST: str = "localhost"
     DB_PORT: int = 5432
     DB_NAME: str = "zannext"
-    DB_USER: str = "ibrahim"
+    DB_USER: str = "zannext_app"
     DB_PASSWORD: str
 
 

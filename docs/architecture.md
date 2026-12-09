@@ -49,7 +49,7 @@ The repository root is the single Git boundary. Run Git commands from the root s
 - `main.py` defines API routes and request/response models.
 - `config.py` loads JWT, email, database, public-web URL, and CORS settings from environment variables / `.env`.
 - `security.py` contains password hashing and token utilities.
-- `db.py` assembles the PostgreSQL connection string from environment-backed settings and creates a bounded psycopg connection pool.
+- `db.py` assembles the PostgreSQL connection string from environment-backed settings and creates a bounded psycopg connection pool (2–20 connections).
 - `deps.py` contains shared authentication and optional-auth dependencies, including suspended-account checks.
 - `tests/` contains API authorization and order-policy regression tests.
 
@@ -76,12 +76,13 @@ There is one active Firebase config at `apps/mobile/firebase.json`. The active F
 ## 5. Authentication and security boundaries
 
 - Password hashing and JWT creation/validation are implemented by the API.
-- The mobile client stores access and refresh tokens using platform secure storage.
+- The mobile client stores access and refresh tokens using platform secure storage. Refresh tokens are high-entropy opaque values; the database stores both an indexed SHA-256 selector and an Argon2 verifier hash.
 - Private API routes require authentication; user-scoped routes enforce ownership, and administrative operations enforce admin role server-side.
 - Order creation derives price, seller, product name, and images from the locked product row. Client-submitted values are not authoritative.
 - Secrets are supplied through environment configuration, not source files. The previous database password has been moved to the ignored local `.env`; rotate it because it was once embedded in source.
 - `PUBLIC_WEB_URL` defines password-reset links. `CORS_ALLOWED_ORIGINS` defines production browser origins. Do not deploy with localhost defaults.
 - The Firebase image proxy accepts only allowlisted HTTPS image hosts, validates/pins public DNS results, rejects redirects and non-image responses, and caps response size. It is source-configured but has not been deployed from this unified config.
+- Checkout currently supports cash on delivery only. The unused Flutter Stripe SDK, startup initialization, browser Stripe script, and no-op Cloud Functions shim have been removed from the active app; historical payment code is archived under `docs/legacy/flutter/`.
 - Active Firestore rules deny all client access. Do not restore the archived permissive rules.
 
 ## 6. Development and deployment boundaries
@@ -101,5 +102,6 @@ There is one active Firebase config at `apps/mobile/firebase.json`. The active F
 3. Audit the complete buyer/seller/admin journeys: product moderation, inventory, cart, checkout, order fulfillment, reviews, messaging, and support.
 4. Implement a real cart and a server-authoritative payment provider before enabling card payments; current checkout is cash-on-delivery only.
 5. Add broader API, integration, and end-to-end tests; the current suite is a security regression baseline, not full feature coverage.
-6. Review every screen at mobile, tablet, and desktop breakpoints; add desktop-appropriate product grids, seller/admin dashboards, and navigation where needed.
-7. Define production TLS, secrets management, backups, monitoring, rate-limit tuning, email deliverability, and release/rollback procedures.
+6. Implement email verification, Google/Apple OAuth token verification, account email changes/deletion, and a recovery flow for legacy passwordless accounts.
+7. Review every screen at mobile, tablet, and desktop breakpoints; add desktop-appropriate product grids, seller/admin dashboards, and navigation where needed.
+8. Define production TLS, secrets management, backups, monitoring, rate-limit tuning, email deliverability, and release/rollback procedures.

@@ -18,7 +18,6 @@ import 'flutter_flow/nav/nav.dart';
 import 'index.dart';
 import 'cart/cart_widget.dart';
 
-import 'backend/stripe/payment_manager.dart';
 import 'services/push_service.dart';
 
 /// Detect password reset params in the URL on web.
@@ -52,7 +51,6 @@ void main() async {
   final appState = FFAppState();
   await appState.initializePersistedState();
 
-  await initializeStripe();
 
   // 🔐 Check for password reset link in URL (web)
   final resetCode = _detectResetCode();
@@ -144,6 +142,10 @@ class _MyAppState extends State<MyApp> {
       ..listen((user) {
         _appStateNotifier.update(user);
       });
+    // Resolve the initial API-backed auth state after subscribing. Without
+    // this, AppStateNotifier.user remains null and the global splash overlay
+    // never releases for logged-out visitors.
+    unawaited(restoreSession());
     jwtTokenStream.listen((_) {});
     // Splash timing is handled by the Dart splash widget itself.
     // No artificial delay here — removes double-wait on cold start.
@@ -394,36 +396,36 @@ class _DesktopNavigationRail extends StatelessWidget {
             ],
           ),
         ),
-        destinations: const [
+        destinations: [
           NavigationRailDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
-            label: Text('Home'),
+            label: Text(FFLocalizations.of(context).getText('nav_home')),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.bookmark_border_rounded),
             selectedIcon: Icon(Icons.bookmark_rounded),
-            label: Text('Saved'),
+            label: Text(FFLocalizations.of(context).getText('nav_saved')),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.shopping_cart_outlined),
             selectedIcon: Icon(Icons.shopping_cart_rounded),
-            label: Text('Cart'),
+            label: Text(FFLocalizations.of(context).getText('nav_cart')),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.add_circle_outline_rounded),
             selectedIcon: Icon(Icons.add_circle_rounded),
-            label: Text('Post ad'),
+            label: Text(FFLocalizations.of(context).getText('nav_post_ad')),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.chat_bubble_outline_rounded),
             selectedIcon: Icon(Icons.chat_bubble_rounded),
-            label: Text('Messages'),
+            label: Text(FFLocalizations.of(context).getText('nav_messages')),
           ),
           NavigationRailDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
-            label: Text('Profile'),
+            label: Text(FFLocalizations.of(context).getText('nav_profile')),
           ),
         ],
       ),
@@ -481,7 +483,7 @@ class _BottomNavBar extends StatelessWidget {
                   index: 0,
                   icon: Icons.home_rounded,
                   activeIcon: Icons.home_rounded,
-                  label: 'Home',
+                  label: FFLocalizations.of(context).getText('nav_home'),
                   isActive: currentIndex == 0,
                   primary: primary,
                   muted: muted,
@@ -492,7 +494,7 @@ class _BottomNavBar extends StatelessWidget {
                   index: 1,
                   icon: Icons.bookmark_border_rounded,
                   activeIcon: Icons.bookmark_rounded,
-                  label: 'Save',
+                  label: FFLocalizations.of(context).getText('nav_saved_short'),
                   isActive: currentIndex == 1,
                   primary: primary,
                   muted: muted,
@@ -503,7 +505,7 @@ class _BottomNavBar extends StatelessWidget {
                   index: 2,
                   icon: Icons.shopping_cart_outlined,
                   activeIcon: Icons.shopping_cart_rounded,
-                  label: 'Cart',
+                  label: FFLocalizations.of(context).getText('nav_cart'),
                   isActive: currentIndex == 2,
                   primary: primary,
                   muted: muted,
@@ -519,7 +521,7 @@ class _BottomNavBar extends StatelessWidget {
                   index: 4,
                   icon: Icons.chat_bubble_outline_rounded,
                   activeIcon: Icons.chat_bubble_rounded,
-                  label: 'Messages',
+                  label: FFLocalizations.of(context).getText('nav_messages'),
                   isActive: currentIndex == 4,
                   primary: primary,
                   muted: muted,
@@ -530,7 +532,7 @@ class _BottomNavBar extends StatelessWidget {
                   index: 5,
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
-                  label: 'Profile',
+                  label: FFLocalizations.of(context).getText('nav_profile'),
                   isActive: currentIndex == 5,
                   primary: primary,
                   muted: muted,

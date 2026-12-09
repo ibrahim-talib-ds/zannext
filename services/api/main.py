@@ -1,22 +1,26 @@
 """
-ZanNext API — main application entry point.
-Day 1: health endpoint only. Nothing touches the database yet.
+ZanNext API — FastAPI application entry point.
+Routes, authorization policies, and application workflows for the marketplace.
 """
-from fastapi import Header, FastAPI, Depends, Request
+import hashlib
+import asyncio
+import ipaddress
+import socket
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import Header, FastAPI, Depends, Request, Response
 from config import settings
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="ZanNext API",
     version="0.1.0",
-    description="Backend for ZanNext — Firebase → Postgres migration",
+    description="REST API for the ZanNext marketplace and e-commerce platform.",
 )
 
-# CORS — allow the Flutter app to call this API.
-# Local dev: allow everything. Tighten in Week 3.
-# CORS: allowed origins.
-# - Local dev: localhost + LAN + Android emulator
-# - Production: add your real domain(s) later
+# CORS is restricted to local development origins and explicitly configured
+# production origins. Set CORS_ALLOWED_ORIGINS before deploying the web client.
 import re as _re
 
 # Allow any localhost or 127.0.0.1 port (Flutter web uses random ports in dev)
@@ -32,13 +36,6 @@ CORS_ORIGINS = [
     for origin in settings.CORS_ALLOWED_ORIGINS.split(",")
     if origin.strip()
 ]
-
-def _is_allowed_origin(origin: str) -> bool:
-    if origin in CORS_ORIGINS:
-        return True
-    if _LOCALHOST_RE.match(origin):
-        return True
-    return False
 
 app.add_middleware(
     CORSMiddleware,
@@ -75,6 +72,79 @@ def health():
         "service": "zannext-api",
         "version": "0.1.0",
     }
+
+
+_ALLOWED_IMAGE_HOSTS = {
+    "res.cloudinary.com", "i.ibb.co", "ibb.co", "storage.googleapis.com",
+    "static.vecteezy.com", "png.pngtree.com", "mir-s3-cdn-cf.behance.net",
+    "encrypted-tbn0.gstatic.com", "static.thenounproject.com",
+    "cdn-icons-png.flaticon.com", "pngimg.com", "img.freepik.com",
+    "www.pngplay.com", "thumbs.dreamstime.com", "img.vitkac.com",
+    "www.pngall.com", "www.nixon.com", "freepngimg.com", "rosepng.com",
+    "picsum.photos", "media.istockphoto.com", "images.rawpixel.com",
+    "i.ebayimg.com",
+}
+
+
+@app.get("/images/proxy", tags=["images"])
+@limiter.limit("60/minute")
+async def proxy_product_image(request: Request, url: str):
+    """CORS-safe image proxy for a strict allowlist of public image CDNs."""
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError:
+        raise HTTPException(status_code=400, detail="image URL is not allowed")
+    if (parsed.scheme != "https" or not host or host not in _ALLOWED_IMAGE_HOSTS
+            or parsed.username or parsed.password or port):
+        raise HTTPException(status_code=400, detail="image URL is not allowed")
+
+    try:
+        resolved = await asyncio.to_thread(
+            socket.getaddrinfo, host, 443, type=socket.SOCK_STREAM
+        )
+        addresses = {entry[4][0] for entry in resolved}
+        if not addresses or any(not ipaddress.ip_address(ip).is_global for ip in addresses):
+            raise HTTPException(status_code=400, detail="image host is not public")
+
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0), follow_redirects=False
+        ) as client:
+            async with client.stream("GET", url, headers={"Accept": "image/*"}) as upstream:
+                if upstream.status_code != 200:
+                    raise HTTPException(status_code=502, detail="image source unavailable")
+                content_type = upstream.headers.get("content-type", "").split(";", 1)[0].lower()
+                if not content_type.startswith("image/"):
+                    raise HTTPException(status_code=415, detail="source is not an image")
+                chunks = []
+                size = 0
+                async for chunk in upstream.aiter_bytes():
+                    size += len(chunk)
+                    if size > 5 * 1024 * 1024:
+                        raise HTTPException(status_code=413, detail="image is too large")
+                    chunks.append(chunk)
+        return Response(
+            content=b"".join(chunks),
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    except HTTPException:
+        raise
+    except (ValueError, socket.gaierror, httpx.HTTPError):
+        raise HTTPException(status_code=502, detail="could not retrieve image")
+
+
+@app.get("/ready")
+def readiness():
+    """Readiness probe: confirm the API can acquire a DB connection and execute a query."""
+    try:
+        with get_conn(timeout=2) as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+    except Exception:
+        raise HTTPException(status_code=503, detail="database unavailable")
+    return {"status": "ready", "service": "zannext-api", "database": "ok"}
 
 
 # =====================================================================
@@ -620,18 +690,24 @@ class SignupRequest(BaseModel):
     phone_number: str | None = None
 
 
+def _token_lookup(raw_token: str) -> str:
+    """Fast selector for a high-entropy opaque token; Argon2 remains the verifier."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
 def _store_refresh_token(cur, user_id: str, raw_token: str) -> None:
-    """Store a refresh-token hash and prune tokens that can no longer be used."""
+    """Store a refresh-token selector and Argon2 hash; prune expired old records."""
     cur.execute(
         "DELETE FROM auth_tokens WHERE expires_at < now() "
         "AND (revoked_at IS NULL OR revoked_at < now() - interval '90 days')"
     )
     token_hash = hash_password(raw_token)
+    token_lookup = _token_lookup(raw_token)
     expires = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_DAYS)
     cur.execute(
-        "INSERT INTO auth_tokens (id, user_id, token_hash, kind, expires_at) "
-        "VALUES (%s, %s, %s, 'refresh', %s)",
-        (uuid.uuid4().hex, user_id, token_hash, expires),
+        "INSERT INTO auth_tokens (id, user_id, token_hash, token_lookup, kind, expires_at) "
+        "VALUES (%s, %s, %s, %s, 'refresh', %s)",
+        (uuid.uuid4().hex, user_id, token_hash, token_lookup, expires),
     )
 
 
@@ -692,19 +768,21 @@ class RefreshRequest(BaseModel):
 
 
 def _revoke_refresh_token(cur, raw_token: str) -> bool:
-    """Find a matching active refresh token by argon2 verify and mark it revoked."""
+    """Locate one active refresh token by selector, then verify its Argon2 hash."""
     cur.execute(
         "SELECT id, token_hash FROM auth_tokens "
-        "WHERE kind = 'refresh' AND revoked_at IS NULL AND expires_at > now()"
+        "WHERE token_lookup = %s AND kind = 'refresh' "
+        "AND revoked_at IS NULL AND expires_at > now() LIMIT 1",
+        (_token_lookup(raw_token),),
     )
-    for row in cur.fetchall():
-        if verify_password(raw_token, row["token_hash"]):
-            cur.execute(
-                "UPDATE auth_tokens SET revoked_at = now() WHERE id = %s",
-                (row["id"],),
-            )
-            return True
-    return False
+    row = cur.fetchone()
+    if not row or not verify_password(raw_token, row["token_hash"]):
+        return False
+    cur.execute(
+        "UPDATE auth_tokens SET revoked_at = now() WHERE id = %s",
+        (row["id"],),
+    )
+    return True
 
 
 @app.post("/auth/login", tags=["auth"])
@@ -754,18 +832,15 @@ def refresh(body: RefreshRequest):
     The old refresh token is revoked (rotation).
     """
     with get_conn() as conn, conn.cursor() as cur:
-        # Load all active refresh tokens for verification
+        # Select one candidate by SHA-256 selector, then verify the Argon2 hash.
         cur.execute(
             "SELECT id, user_id, token_hash FROM auth_tokens "
-            "WHERE kind = 'refresh' AND revoked_at IS NULL AND expires_at > now()"
+            "WHERE token_lookup = %s AND kind = 'refresh' "
+            "AND revoked_at IS NULL AND expires_at > now() LIMIT 1",
+            (_token_lookup(body.refresh_token),),
         )
-        match = None
-        for row in cur.fetchall():
-            if verify_password(body.refresh_token, row["token_hash"]):
-                match = row
-                break
-
-        if not match:
+        match = cur.fetchone()
+        if not match or not verify_password(body.refresh_token, match["token_hash"]):
             raise HTTPException(status_code=401, detail="invalid refresh token")
 
         # Revoke old token
@@ -903,9 +978,9 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest):
             expires = datetime.now(timezone.utc) + timedelta(minutes=30)
 
             cur.execute(
-                "INSERT INTO auth_tokens (id, user_id, token_hash, kind, expires_at) "
-                "VALUES (%s, %s, %s, 'reset', %s)",
-                (uuid.uuid4().hex, user_id, token_hash, expires),
+                "INSERT INTO auth_tokens (id, user_id, token_hash, token_lookup, kind, expires_at) "
+                "VALUES (%s, %s, %s, %s, 'reset', %s)",
+                (uuid.uuid4().hex, user_id, token_hash, _token_lookup(raw_token), expires),
             )
             conn.commit()
 
@@ -946,17 +1021,15 @@ def verify_reset_token(request: Request, token: str):
     """
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT user_id FROM auth_tokens "
-            "WHERE kind = 'reset' AND revoked_at IS NULL AND expires_at > now()"
+            "SELECT user_id, token_hash FROM auth_tokens "
+            "WHERE token_lookup = %s AND kind = 'reset' "
+            "AND revoked_at IS NULL AND expires_at > now() LIMIT 1",
+            (_token_lookup(token),),
         )
-        rows = cur.fetchall()
-        matched = None
-        for row in rows:
-            if verify_password(token, row.get("token_hash", "")):
-                matched = row["user_id"]
-                break
-        if not matched:
+        row = cur.fetchone()
+        if not row or not verify_password(token, row["token_hash"]):
             raise HTTPException(status_code=400, detail="invalid or expired token")
+        matched = row["user_id"]
         cur.execute("SELECT email FROM users WHERE id = %s", (matched,))
         u = cur.fetchone()
         if not u:
@@ -974,18 +1047,15 @@ def reset_password(request: Request, body: ResetPasswordRequest):
         raise HTTPException(status_code=400, detail="password must be at least 8 characters")
 
     with get_conn() as conn, conn.cursor() as cur:
-        # Find active reset tokens that haven't expired
+        # Select one candidate by SHA-256 selector, then verify the Argon2 hash.
         cur.execute(
             "SELECT id, user_id, token_hash FROM auth_tokens "
-            "WHERE kind = 'reset' AND revoked_at IS NULL AND expires_at > now()"
+            "WHERE token_lookup = %s AND kind = 'reset' "
+            "AND revoked_at IS NULL AND expires_at > now() LIMIT 1",
+            (_token_lookup(body.token),),
         )
-        match = None
-        for row in cur.fetchall():
-            if verify_password(body.token, row["token_hash"]):
-                match = row
-                break
-
-        if not match:
+        match = cur.fetchone()
+        if not match or not verify_password(body.token, match["token_hash"]):
             raise HTTPException(status_code=400, detail="invalid or expired reset token")
 
         new_hash = hash_password(body.new_password)
@@ -1647,6 +1717,7 @@ def remove_from_wishlist(product_id: str, user: dict = Depends(get_current_user)
 class AddressCreate(BaseModel):
     label: str | None = None
     city: str | None = None
+    region: str | None = None
     district: str | None = None
     street_address: str | None = None
     house_no: str | None = None
@@ -1658,6 +1729,7 @@ class AddressCreate(BaseModel):
 class AddressUpdate(BaseModel):
     label: str | None = None
     city: str | None = None
+    region: str | None = None
     district: str | None = None
     street_address: str | None = None
     house_no: str | None = None
@@ -1673,14 +1745,14 @@ def create_address(body: AddressCreate, user: dict = Depends(get_current_user)):
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             """INSERT INTO addresses (
-                id, user_id, label, city, district, street_address,
+                id, user_id, label, city, region, district, street_address,
                 house_no, landmark, phone, notes, created_at
             ) VALUES (
-                %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s, now()
             ) RETURNING *""",
             (
-                addr_id, user["id"], body.label, body.city, body.district,
+                addr_id, user["id"], body.label, body.city, body.region, body.district,
                 body.street_address, body.house_no, body.landmark,
                 body.phone, body.notes,
             ),
@@ -2941,6 +3013,9 @@ def zannext_update_user(user_id: str, body: dict, user: dict = Depends(get_curre
         "email": "email",
         "photo_url": "photo_url",
         "phone_number": "phone_number",
+        "region": "region",
+        "city": "city",
+        "district": "district",
         "gender": "gender",
         "birthday": "birthday",
         "is_online": "is_online",

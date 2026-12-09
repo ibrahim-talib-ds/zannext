@@ -23,6 +23,8 @@ _pool = ConnectionPool(
 )
 
 
-def get_conn():
-    """Borrow a connection; returning the context returns it to the pool."""
-    return _pool.connection()
+def get_conn(timeout: float | None = None):
+    """Borrow a connection; optionally bound the time spent waiting for the pool."""
+    if timeout is None:
+        return _pool.connection()
+    return _pool.connection(timeout=timeout)

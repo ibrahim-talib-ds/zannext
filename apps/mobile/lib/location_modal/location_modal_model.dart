@@ -6,11 +6,14 @@ class LocationModalModel extends FlutterFlowModel<LocationModalWidget> {
   String? selectedRegion;
   String? selectedDistrict;
   String? selectedWard;
+  final TextEditingController shehiaController = TextEditingController();
   bool saving = false;
 
   @override
   void initState(BuildContext context) {}
 
   @override
-  void dispose() {}
+  void dispose() {
+    shehiaController.dispose();
+  }
 }

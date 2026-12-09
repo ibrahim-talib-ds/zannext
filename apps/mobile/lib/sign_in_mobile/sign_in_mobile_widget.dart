@@ -866,19 +866,7 @@ class _SignInMobileWidgetState extends State<SignInMobileWidget>
                                       children: [
                                         Expanded(
                                           child: FFButtonWidget(
-                                            onPressed: () async {
-                                              GoRouter.of(context)
-                                                  .prepareAuthEvent();
-                                              final user = await authManager
-                                                  .signInWithGoogle(context);
-                                              if (user == null) {
-                                                return;
-                                              }
-
-                                              context.goNamedAuth(
-                                                  HomeWidget.routeName,
-                                                  context.mounted);
-                                            },
+                                            onPressed: null,
                                             text: FFLocalizations.of(context)
                                                 .getText(
                                               'dvhodrtv' /* Continue with Google */,
@@ -941,21 +929,7 @@ class _SignInMobileWidgetState extends State<SignInMobileWidget>
                                             ? Container()
                                             : Expanded(
                                                 child: FFButtonWidget(
-                                                  onPressed: () async {
-                                                    GoRouter.of(context)
-                                                        .prepareAuthEvent();
-                                                    final user =
-                                                        await authManager
-                                                            .signInWithApple(
-                                                                context);
-                                                    if (user == null) {
-                                                      return;
-                                                    }
-
-                                                    context.goNamedAuth(
-                                                        HomeWidget.routeName,
-                                                        context.mounted);
-                                                  },
+                                                  onPressed: null,
                                                   text: FFLocalizations.of(
                                                           context)
                                                       .getText(
