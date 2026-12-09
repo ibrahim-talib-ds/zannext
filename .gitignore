@@ -66,3 +66,4 @@ flutter_backup_*/
 
 # Firebase CLI local cache
 .firebase/
+*.backup

@@ -8,8 +8,10 @@
 //   - JSON parsing
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -36,25 +38,52 @@ class ApiClient {
   static const _kAccessToken = 'zannext_access_token';
   static const _kRefreshToken = 'zannext_refresh_token';
 
+  // WebCrypto (required by flutter_secure_storage on web) is unavailable on
+  // plain-HTTP LAN origins. Use browser local storage only for that local-dev
+  // case; HTTPS web origins and all native apps keep secure storage.
+  static bool get _useInsecureWebStorage =>
+      kIsWeb &&
+      Uri.base.scheme == 'http' &&
+      Uri.base.host != 'localhost' &&
+      Uri.base.host != '127.0.0.1';
+
   // ---- Token storage ----
 
   static Future<void> saveTokens({
     required String accessToken,
     required String refreshToken,
   }) async {
+    if (_useInsecureWebStorage) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kAccessToken, accessToken);
+      await prefs.setString(_kRefreshToken, refreshToken);
+      return;
+    }
     await _storage.write(key: _kAccessToken, value: accessToken);
     await _storage.write(key: _kRefreshToken, value: refreshToken);
   }
 
   static Future<String?> getAccessToken() async {
+    if (_useInsecureWebStorage) {
+      return (await SharedPreferences.getInstance()).getString(_kAccessToken);
+    }
     return await _storage.read(key: _kAccessToken);
   }
 
   static Future<String?> getRefreshToken() async {
+    if (_useInsecureWebStorage) {
+      return (await SharedPreferences.getInstance()).getString(_kRefreshToken);
+    }
     return await _storage.read(key: _kRefreshToken);
   }
 
   static Future<void> clearTokens() async {
+    if (_useInsecureWebStorage) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kAccessToken);
+      await prefs.remove(_kRefreshToken);
+      return;
+    }
     await _storage.delete(key: _kAccessToken);
     await _storage.delete(key: _kRefreshToken);
   }
@@ -113,11 +142,14 @@ class ApiClient {
         case 'GET':
           return http.get(uri, headers: headers);
         case 'POST':
-          return http.post(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+          return http.post(uri,
+              headers: headers, body: body == null ? null : jsonEncode(body));
         case 'PATCH':
-          return http.patch(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+          return http.patch(uri,
+              headers: headers, body: body == null ? null : jsonEncode(body));
         case 'PUT':
-          return http.put(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+          return http.put(uri,
+              headers: headers, body: body == null ? null : jsonEncode(body));
         case 'DELETE':
           return http.delete(uri, headers: headers);
         default:
@@ -160,10 +192,12 @@ class ApiClient {
   static Future<dynamic> get(String path, {bool withAuth = true}) =>
       _request('GET', path, withAuth: withAuth);
 
-  static Future<dynamic> post(String path, {Map<String, dynamic>? body, bool withAuth = true}) =>
+  static Future<dynamic> post(String path,
+          {Map<String, dynamic>? body, bool withAuth = true}) =>
       _request('POST', path, body: body, withAuth: withAuth);
 
-  static Future<dynamic> patch(String path, {Map<String, dynamic>? body, bool withAuth = true}) =>
+  static Future<dynamic> patch(String path,
+          {Map<String, dynamic>? body, bool withAuth = true}) =>
       _request('PATCH', path, body: body, withAuth: withAuth);
 
   static Future<dynamic> delete(String path, {bool withAuth = true}) =>

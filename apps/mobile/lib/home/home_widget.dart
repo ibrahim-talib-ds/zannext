@@ -148,425 +148,430 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Reserve space for the fixed header (170px tall)
-                    SizedBox(height: 178),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Reserve space for the fixed header (170px tall)
+                      SizedBox(height: 178),
 
-                    // ============ BANNER SLIDER ============
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(12, 6, 0, 0),
-                      child: Container(
-                        width: double.infinity,
-                        height: 140,
-                        child: Stack(
-                          children: [
-                            PageView.builder(
-                              controller: _model.pageViewController ??=
-                                  PageController(
-                                initialPage: 0,
-                                viewportFraction: 0.27,
+                      // ============ BANNER SLIDER ============
+                      Padding(
+                        padding: EdgeInsetsDirectional.fromSTEB(12, 6, 0, 0),
+                        child: Container(
+                          width: double.infinity,
+                          height: 140,
+                          child: Stack(
+                            children: [
+                              PageView.builder(
+                                controller: _model.pageViewController ??=
+                                    PageController(
+                                  initialPage: 0,
+                                  viewportFraction: 0.27,
+                                ),
+                                scrollDirection: Axis.horizontal,
+                                padEnds: false,
+                                itemCount: 5,
+                                itemBuilder: (context, i) {
+                                  final banners = _bannerData();
+                                  if (i >= banners.length) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final b = banners[i];
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4),
+                                    child: _bannerCard(
+                                      context: context,
+                                      title: b.title,
+                                      imageUrl: b.imageUrl,
+                                      gradientColors: b.gradientColors,
+                                      routeName: b.routeName,
+                                    ),
+                                  );
+                                },
                               ),
-                              scrollDirection: Axis.horizontal,
-                              padEnds: false,
-                              itemCount: 5,
-                              itemBuilder: (context, i) {
-                                final banners = _bannerData();
-                                if (i >= banners.length) {
-                                  return const SizedBox.shrink();
-                                }
-                                final b = banners[i];
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4),
-                                  child: _bannerCard(
-                                    context: context,
-                                    title: b.title,
-                                    imageUrl: b.imageUrl,
-                                    gradientColors: b.gradientColors,
-                                    routeName: b.routeName,
-                                  ),
-                                );
-                              },
-                            ),
-                            // old PageView kept as dead code below:
-                            if (false)
-                            PageView.builder(
-                              controller: _model.pageViewController ??=
-                                  PageController(
-                                initialPage: 0,
-                                viewportFraction: 0.27,
-                              ),
-                              scrollDirection: Axis.horizontal,
-                              itemCount: _bannerData().length,
-                              itemBuilder: (context, i) {
-                                final b = _bannerData()[i];
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4),
-                                  child: _bannerCard(
-                                    context: context,
-                                    title: b.title,
-                                    
-                                    imageUrl: b.imageUrl,
-                                    gradientColors: b.gradientColors,
-                                    routeName: b.routeName,
-                                  ),
-                                );
-                              },
-                            ),
-                            Align(
-                              alignment: AlignmentDirectional(0, 1),
-                              child: Padding(
-                                padding:
-                                    EdgeInsetsDirectional.fromSTEB(0, 0, 0, 10),
-                                child:
-                                    smooth_page_indicator.SmoothPageIndicator(
+                              // old PageView kept as dead code below:
+                              if (false)
+                                PageView.builder(
                                   controller: _model.pageViewController ??=
-                                      PageController(initialPage: 0),
-                                  count: _bannerData().length,
-                                  axisDirection: Axis.horizontal,
-                                  onDotClicked: (i) async {
-                                    await _model.pageViewController!
-                                        .animateToPage(
-                                      i,
-                                      duration: Duration(milliseconds: 500),
-                                      curve: Curves.ease,
+                                      PageController(
+                                    initialPage: 0,
+                                    viewportFraction: 0.27,
+                                  ),
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _bannerData().length,
+                                  itemBuilder: (context, i) {
+                                    final b = _bannerData()[i];
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      child: _bannerCard(
+                                        context: context,
+                                        title: b.title,
+                                        imageUrl: b.imageUrl,
+                                        gradientColors: b.gradientColors,
+                                        routeName: b.routeName,
+                                      ),
                                     );
-                                    safeSetState(() {});
                                   },
-                                  effect: smooth_page_indicator.SlideEffect(
-                                    spacing: 6,
-                                    radius: 6,
-                                    dotWidth: 16,
-                                    dotHeight: 6,
-                                    dotColor: Colors.white54,
-                                    activeDotColor: Colors.white,
-                                    paintStyle: PaintingStyle.fill,
+                                ),
+                              Align(
+                                alignment: AlignmentDirectional(0, 1),
+                                child: Padding(
+                                  padding: EdgeInsetsDirectional.fromSTEB(
+                                      0, 0, 0, 10),
+                                  child:
+                                      smooth_page_indicator.SmoothPageIndicator(
+                                    controller: _model.pageViewController ??=
+                                        PageController(initialPage: 0),
+                                    count: _bannerData().length,
+                                    axisDirection: Axis.horizontal,
+                                    onDotClicked: (i) async {
+                                      await _model.pageViewController!
+                                          .animateToPage(
+                                        i,
+                                        duration: Duration(milliseconds: 500),
+                                        curve: Curves.ease,
+                                      );
+                                      safeSetState(() {});
+                                    },
+                                    effect: smooth_page_indicator.SlideEffect(
+                                      spacing: 6,
+                                      radius: 6,
+                                      dotWidth: 16,
+                                      dotHeight: 6,
+                                      dotColor: Colors.white54,
+                                      activeDotColor: Colors.white,
+                                      paintStyle: PaintingStyle.fill,
+                                    ),
                                   ),
                                 ),
                               ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      SizedBox(height: 14),
+
+                      // ============ CATEGORY GRID (2 ROWS x 4) ============
+                      Padding(
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          Responsive.horizontalPad(context),
+                          0,
+                          Responsive.horizontalPad(context),
+                          0,
+                        ),
+                        child: GridView(
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: MediaQuery.of(context).size.width >=
+                                    1200
+                                ? 12
+                                : MediaQuery.of(context).size.width >= 900
+                                    ? 10
+                                    : MediaQuery.of(context).size.width >= 600
+                                        ? 8
+                                        : 6,
+                            crossAxisSpacing: 4,
+                            mainAxisSpacing: 4,
+                            mainAxisExtent: 94,
+                          ),
+                          primary: false,
+                          shrinkWrap: true,
+                          scrollDirection: Axis.vertical,
+                          children: [
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/copm.png',
+                              labelKey: 'cat_computers',
+                              fallback: 'Computers & Laptops',
+                              categoryValue: 'Computers & Laptops',
                             ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/mean.webp',
+                              labelKey: 'cat_mens_wear',
+                              fallback: 'Men’s Wear',
+                              categoryValue: 'Men’s Wear',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/furniture.png',
+                              labelKey: 'cat_furniture',
+                              fallback: 'Furniture',
+                              categoryValue: 'Furniture',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/W.webp',
+                              labelKey: 'cat_wearables',
+                              fallback: 'Wearables',
+                              categoryValue: 'Wearables',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/Luxiary.webp',
+                              labelKey: 'cat_luxury_watches',
+                              fallback: 'Luxury Watches',
+                              categoryValue: 'Luxury Watches',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/9f05b_B.png',
+                              labelKey: 'cat_bracelets',
+                              fallback: 'Bracelets & Earrings',
+                              categoryValue: 'Bracelets & Earrings',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/1yi0p_L.png',
+                              labelKey: 'cat_laundry',
+                              fallback: 'Laundry',
+                              categoryValue: 'Laundry',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/mean.webp',
+                              labelKey: 'cat_women',
+                              fallback: 'Women',
+                              categoryValue: 'Womens Wear',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/Luxiary.webp',
+                              labelKey: 'cat_beauty',
+                              fallback: 'Beauty',
+                              categoryValue: 'Skincare',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/phone.png',
+                              labelKey: 'cat_phones',
+                              fallback: 'Phones',
+                              categoryValue: 'Smart Phone',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/home.png',
+                              labelKey: 'cat_home_decor',
+                              fallback: 'Home Decor',
+                              categoryValue: 'Furniture',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/sport.png',
+                              labelKey: 'cat_sports',
+                              fallback: 'Sports',
+                              categoryValue: 'Team Sports',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/shoes.png',
+                              labelKey: 'cat_shoes',
+                              fallback: 'Shoes',
+                              categoryValue: 'Formal Shoes',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/bag.png',
+                              labelKey: 'cat_handbags',
+                              fallback: 'Handbags',
+                              categoryValue: 'Bracelets & Earrings',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/copm.png',
+                              labelKey: 'cat_audio',
+                              fallback: 'Audio',
+                              categoryValue: 'Audio & Sound',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/furniture.png',
+                              labelKey: 'cat_bedding',
+                              fallback: 'Bedding',
+                              categoryValue: 'Bedding',
+                            ),
+                            _categoryTile(
+                              context,
+                              assetImage: 'assets/images/1yi0p_L.png',
+                              labelKey: 'cat_kitchen',
+                              fallback: 'Kitchen',
+                              categoryValue: 'Kitchen',
+                            ),
+                            _moreTile(context),
                           ],
                         ),
                       ),
-                    ),
 
-                    SizedBox(height: 14),
+                      SizedBox(height: 14),
 
-                    // ============ CATEGORY GRID (2 ROWS x 4) ============
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        Responsive.horizontalPad(context), 0,
-                        Responsive.horizontalPad(context), 0,
-                      ),
-                      child: GridView(
-                        padding: EdgeInsets.zero,
-                        gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: MediaQuery.of(context).size.width >= 1200
-                              ? 12
-                              : MediaQuery.of(context).size.width >= 900
-                                  ? 10
-                                  : MediaQuery.of(context).size.width >= 600
-                                      ? 8
-                                      : 6,
-                          crossAxisSpacing: 4,
-                          mainAxisSpacing: 4,
-                          mainAxisExtent: 94,
-                        ),
-                        primary: false,
-                        shrinkWrap: true,
-                        scrollDirection: Axis.vertical,
-                        children: [
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/copm.png',
-                            labelKey: 'cat_computers',
-                            fallback: 'Computers & Laptops',
-                            categoryValue: 'Computers & Laptops',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/mean.webp',
-                            labelKey: 'cat_mens_wear',
-                            fallback: 'Men’s Wear',
-                            categoryValue: 'Men’s Wear',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/furniture.png',
-                            labelKey: 'cat_furniture',
-                            fallback: 'Furniture',
-                            categoryValue: 'Furniture',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/W.webp',
-                            labelKey: 'cat_wearables',
-                            fallback: 'Wearables',
-                            categoryValue: 'Wearables',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/Luxiary.webp',
-                            labelKey: 'cat_luxury_watches',
-                            fallback: 'Luxury Watches',
-                            categoryValue: 'Luxury Watches',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/9f05b_B.png',
-                            labelKey: 'cat_bracelets',
-                            fallback: 'Bracelets & Earrings',
-                            categoryValue: 'Bracelets & Earrings',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/1yi0p_L.png',
-                            labelKey: 'cat_laundry',
-                            fallback: 'Laundry',
-                            categoryValue: 'Laundry',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/mean.webp',
-                            labelKey: 'cat_women',
-                            fallback: 'Women',
-                            categoryValue: 'Womens Wear',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/Luxiary.webp',
-                            labelKey: 'cat_beauty',
-                            fallback: 'Beauty',
-                            categoryValue: 'Skincare',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/phone.png',
-                            labelKey: 'cat_phones',
-                            fallback: 'Phones',
-                            categoryValue: 'Smart Phone',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/home.png',
-                            labelKey: 'cat_home_decor',
-                            fallback: 'Home Decor',
-                            categoryValue: 'Furniture',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/sport.png',
-                            labelKey: 'cat_sports',
-                            fallback: 'Sports',
-                            categoryValue: 'Team Sports',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/shoes.png',
-                            labelKey: 'cat_shoes',
-                            fallback: 'Shoes',
-                            categoryValue: 'Formal Shoes',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/bag.png',
-                            labelKey: 'cat_handbags',
-                            fallback: 'Handbags',
-                            categoryValue: 'Bracelets & Earrings',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/copm.png',
-                            labelKey: 'cat_audio',
-                            fallback: 'Audio',
-                            categoryValue: 'Audio & Sound',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/furniture.png',
-                            labelKey: 'cat_bedding',
-                            fallback: 'Bedding',
-                            categoryValue: 'Bedding',
-                          ),
-                          _categoryTile(
-                            context,
-                            assetImage: 'assets/images/1yi0p_L.png',
-                            labelKey: 'cat_kitchen',
-                            fallback: 'Kitchen',
-                            categoryValue: 'Kitchen',
-                          ),
-                          _moreTile(context),
-                        ],
-                      ),
-                    ),
+                      // ============ BOOSTED (admin-promoted, auto-hide)
+                      _buildBoostedSection(theme),
 
-                    SizedBox(height: 14),
+                      // ============ TRENDING PRODUCTS (auto-hidden if empty)
+                      _buildTrendingSection(theme),
 
-                    // ============ BOOSTED (admin-promoted, auto-hide)
-                    _buildBoostedSection(theme),
+                      // ============ NEW ARRIVALS (auto-hidden if empty)
+                      _buildNewArrivalsSection(theme),
 
-                    // ============ TRENDING PRODUCTS (auto-hidden if empty)
-                    _buildTrendingSection(theme),
+                      // ============ SELLER CTA BANNER ============
+                      Padding(
+                        padding: EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
+                        child: InkWell(
+                          splashColor: Colors.transparent,
+                          focusColor: Colors.transparent,
+                          hoverColor: Colors.transparent,
+                          highlightColor: Colors.transparent,
+                          onTap: () async {
+                            logFirebaseEvent(
+                                'HOME_PAGE_Container_pvqlulbp_ON_TAP');
+                            logFirebaseEvent('Container_navigate_to');
 
-                    // ============ NEW ARRIVALS (auto-hidden if empty)
-                    _buildNewArrivalsSection(theme),
-
-                    // ============ SELLER CTA BANNER ============
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
-                      child: InkWell(
-                        splashColor: Colors.transparent,
-                        focusColor: Colors.transparent,
-                        hoverColor: Colors.transparent,
-                        highlightColor: Colors.transparent,
-                        onTap: () async {
-                          logFirebaseEvent(
-                              'HOME_PAGE_Container_pvqlulbp_ON_TAP');
-                          logFirebaseEvent('Container_navigate_to');
-
-                          context.pushNamed(
-                            SelectAdWidget.routeName,
-                            extra: <String, dynamic>{
-                              '__transition_info__': TransitionInfo(
-                                hasTransition: true,
-                                transitionType:
-                                    PageTransitionType.rightToLeft,
-                                duration: Duration(milliseconds: 250),
+                            context.pushNamed(
+                              SelectAdWidget.routeName,
+                              extra: <String, dynamic>{
+                                '__transition_info__': TransitionInfo(
+                                  hasTransition: true,
+                                  transitionType:
+                                      PageTransitionType.rightToLeft,
+                                  duration: Duration(milliseconds: 250),
+                                ),
+                              },
+                            );
+                          },
+                          child: Container(
+                            width: double.infinity,
+                            height: 150,
+                            decoration: BoxDecoration(
+                              color: theme.secondary,
+                              image: DecorationImage(
+                                fit: BoxFit.cover,
+                                image: Image.asset(
+                                  'assets/images/Sub_banner.png',
+                                ).image,
                               ),
-                            },
-                          );
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          height: 150,
-                          decoration: BoxDecoration(
-                            color: theme.secondary,
-                            image: DecorationImage(
-                              fit: BoxFit.cover,
-                              image: Image.asset(
-                                'assets/images/Sub_banner.png',
-                              ).image,
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsetsDirectional.fromSTEB(20, 0, 0, 0),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  FFLocalizations.of(context).getText('home_seller_cta_title'),
-                                  style: theme.bodyMedium.override(
-                                    font: GoogleFonts.inter(
+                            child: Padding(
+                              padding:
+                                  EdgeInsetsDirectional.fromSTEB(20, 0, 0, 0),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    FFLocalizations.of(context)
+                                        .getText('home_seller_cta_title'),
+                                    style: theme.bodyMedium.override(
+                                      font: GoogleFonts.inter(
+                                        fontWeight: FontWeight.bold,
+                                        fontStyle: theme.bodyMedium.fontStyle,
+                                      ),
+                                      color: theme.primary,
+                                      fontSize: 18,
+                                      letterSpacing: 0.0,
                                       fontWeight: FontWeight.bold,
                                       fontStyle: theme.bodyMedium.fontStyle,
                                     ),
-                                    color: theme.primary,
-                                    fontSize: 18,
-                                    letterSpacing: 0.0,
-                                    fontWeight: FontWeight.bold,
-                                    fontStyle: theme.bodyMedium.fontStyle,
                                   ),
-                                ),
-                                SizedBox(height: 12),
-                                Container(
-                                  width: 190,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: theme.secondaryBackground,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  alignment: AlignmentDirectional(0, 0),
-                                  child: Center(
-                                    child: Text(
-                                      FFLocalizations.of(context).getText('home_seller_cta_button'),
-                                      style: theme.bodyMedium.override(
-                                        font: GoogleFonts.inter(
+                                  SizedBox(height: 12),
+                                  Container(
+                                    width: 190,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: theme.secondaryBackground,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    alignment: AlignmentDirectional(0, 0),
+                                    child: Center(
+                                      child: Text(
+                                        FFLocalizations.of(context)
+                                            .getText('home_seller_cta_button'),
+                                        style: theme.bodyMedium.override(
+                                          font: GoogleFonts.inter(
+                                            fontWeight: FontWeight.bold,
+                                            fontStyle:
+                                                theme.bodyMedium.fontStyle,
+                                          ),
+                                          color: theme.primaryText,
+                                          fontSize: 16,
+                                          letterSpacing: 0.0,
                                           fontWeight: FontWeight.bold,
-                                          fontStyle:
-                                              theme.bodyMedium.fontStyle,
+                                          fontStyle: theme.bodyMedium.fontStyle,
                                         ),
-                                        color: theme.primaryText,
-                                        fontSize: 16,
-                                        letterSpacing: 0.0,
-                                        fontWeight: FontWeight.bold,
-                                        fontStyle:
-                                            theme.bodyMedium.fontStyle,
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
 
-                    SizedBox(height: 22),
+                      SizedBox(height: 22),
 
-                    // ============ FULL CATALOG (no title) ============
-                    SizedBox(height: 4),
+                      // ============ FULL CATALOG (no title) ============
+                      SizedBox(height: 4),
 
-                    Padding(
-                      padding: EdgeInsetsDirectional.fromSTEB(0, 0, 0, 0),
-                      child: StreamBuilder<List<InventoryRecord>>(
-                        stream: queryInventoryRecord(
-                          queryBuilder: (inventoryRecord) => inventoryRecord
-                              .where('all_products', isEqualTo: true),
-                        ),
-                        builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
-                            return const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: ShimmerProductRow(height: 210),
-                            );
-                          }
-                          final items = _shuffleList(snapshot.data!);
-
-                          if (items.isEmpty) {
-                            return _emptyState(
-                              context,
-                              FFLocalizations.of(context).getText('home_no_products'),
-                            );
-                          }
-
-                          return GridView.builder(
-                            padding: EdgeInsets.zero,
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: Responsive.productCols(context),
-                              crossAxisSpacing: 0,
-                              mainAxisSpacing: 0,
-                              childAspectRatio: 0.66,
-                            ),
-                            primary: false,
-                            shrinkWrap: true,
-                            physics: NeverScrollableScrollPhysics(),
-                            itemCount: items.length,
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              return _productCard(
-                                context,
-                                record: item,
-                                badge: null,
-                                width: null,
-                                height: null,
+                      Padding(
+                        padding: EdgeInsetsDirectional.fromSTEB(0, 0, 0, 0),
+                        child: StreamBuilder<List<InventoryRecord>>(
+                          stream: queryInventoryRecord(
+                            queryBuilder: (inventoryRecord) => inventoryRecord
+                                .where('all_products', isEqualTo: true),
+                          ),
+                          builder: (context, snapshot) {
+                            if (!snapshot.hasData) {
+                              return const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: ShimmerProductRow(height: 210),
                               );
-                            },
-                          );
-                        },
-                      ),
-                    ),
+                            }
+                            final items = _shuffleList(snapshot.data!);
 
-                    SizedBox(height: 24),
-                  ],
-                ),
+                            if (items.isEmpty) {
+                              return _emptyState(
+                                context,
+                                FFLocalizations.of(context)
+                                    .getText('home_no_products'),
+                              );
+                            }
+
+                            return GridView.builder(
+                              padding: EdgeInsets.zero,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: Responsive.productCols(context),
+                                crossAxisSpacing: 0,
+                                mainAxisSpacing: 0,
+                                childAspectRatio: 0.66,
+                              ),
+                              primary: false,
+                              shrinkWrap: true,
+                              physics: NeverScrollableScrollPhysics(),
+                              itemCount: items.length,
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                return _productCard(
+                                  context,
+                                  record: item,
+                                  badge: null,
+                                  width: null,
+                                  height: null,
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+
+                      SizedBox(height: 24),
+                    ],
+                  ),
                 ),
               ),
 
@@ -656,19 +661,18 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-
                           Expanded(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  FFLocalizations.of(context).getText('home_deliver_to'),
+                                  FFLocalizations.of(context)
+                                      .getText('home_deliver_to'),
                                   style: theme.bodyMedium.override(
                                     font: GoogleFonts.inter(
                                       fontWeight: FontWeight.normal,
-                                      fontStyle:
-                                          theme.bodyMedium.fontStyle,
+                                      fontStyle: theme.bodyMedium.fontStyle,
                                     ),
                                     color: Colors.white70,
                                     fontSize: 11,
@@ -685,11 +689,15 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                                       child: FutureBuilder<List<Address>>(
                                         future: _homeLocationFuture(),
                                         builder: (context, snapshot) {
-                                          String label = FFLocalizations.of(context).getText('home_default_location');
-                                          if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                                          String label = FFLocalizations.of(
+                                                  context)
+                                              .getText('home_default_location');
+                                          if (snapshot.hasData &&
+                                              snapshot.data!.isNotEmpty) {
                                             final a = snapshot.data!.first;
                                             final city = (a.city ?? '').trim();
-                                            if (city.isNotEmpty && city != 'Set your city') {
+                                            if (city.isNotEmpty &&
+                                                city != 'Set your city') {
                                               label = city;
                                             }
                                           }
@@ -1007,12 +1015,12 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
       onTap: () {
         if (routeName == null) return;
         try {
-          if (routeName == ProductDetailsWidget.routeName && productRef != null) {
+          if (routeName == ProductDetailsWidget.routeName &&
+              productRef != null) {
             context.pushNamed(
               routeName,
               queryParameters: {
-                'inventoryRef': serializeParam(
-                  productRef, ParamType.String),
+                'inventoryRef': serializeParam(productRef, ParamType.String),
               }.withoutNulls,
             );
           } else {
@@ -1023,161 +1031,161 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
         }
       },
       child: ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: gradientColors,
-            stops: const [0, 1],
-            begin: AlignmentDirectional(-1, -1),
-            end: AlignmentDirectional(1, 1),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: gradientColors,
+              stops: const [0, 1],
+              begin: AlignmentDirectional(-1, -1),
+              end: AlignmentDirectional(1, 1),
+            ),
           ),
-        ),
-        child: Stack(
-          children: [
-            // ─── Decorative circles (Alibaba-style) ───
-            Positioned(
-              top: -30,
-              right: -20,
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.06),
+          child: Stack(
+            children: [
+              // ─── Decorative circles (Alibaba-style) ───
+              Positioned(
+                top: -30,
+                right: -20,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withOpacity(0.06),
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              top: 60,
-              right: 40,
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.05),
+              Positioned(
+                top: 60,
+                right: 40,
+                child: Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withOpacity(0.05),
+                  ),
                 ),
               ),
-            ),
-            // ─── Big hero icon on the right ───
-            Positioned(
-              right: -10,
-              bottom: -20,
-              child: Transform.rotate(
-                angle: -0.18,
-                child: Icon(
-                  heroIcon,
-                  size: 120,
-                  color: Colors.white.withOpacity(0.14),
+              // ─── Big hero icon on the right ───
+              Positioned(
+                right: -10,
+                bottom: -20,
+                child: Transform.rotate(
+                  angle: -0.18,
+                  child: Icon(
+                    heroIcon,
+                    size: 120,
+                    color: Colors.white.withOpacity(0.14),
+                  ),
                 ),
               ),
-            ),
-            // ─── Content ───
-            Padding(
-              padding: EdgeInsets.all(14),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Small badge chip
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(20),
+              // ─── Content ───
+              Padding(
+                padding: EdgeInsets.all(14),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Small badge chip
+                        Container(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            'LIMITED OFFER',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
                         ),
-                        child: Text(
-                          'LIMITED OFFER',
+                        SizedBox(height: 10),
+                        // Main headline
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 8.5,
+                            fontSize: 18,
+                            height: 1.15,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 1.2,
+                            letterSpacing: -0.3,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black.withOpacity(0.15),
+                                offset: Offset(0, 1),
+                                blurRadius: 3,
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      SizedBox(height: 10),
-                      // Main headline
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          height: 1.15,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.3,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black.withOpacity(0.15),
-                              offset: Offset(0, 1),
-                              blurRadius: 3,
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: 11,
-                          height: 1.3,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  // CTA button
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(22),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.15),
-                          blurRadius: 8,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                        SizedBox(height: 6),
                         Text(
-                          buttonLabel,
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: accentColor,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.2,
+                            color: Colors.white.withOpacity(0.9),
+                            fontSize: 11,
+                            height: 1.3,
+                            fontWeight: FontWeight.w500,
                           ),
-                        ),
-                        SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          color: accentColor,
-                          size: 14,
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    // CTA button
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.15),
+                            blurRadius: 8,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            buttonLabel,
+                            style: TextStyle(
+                              color: accentColor,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: accentColor,
+                            size: 14,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -1237,14 +1245,12 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
     required String categoryValue,
     required bool isUrl,
   }) {
-
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () async {
         // Check if current user is admin
-        final isAdmin = valueOrDefault<bool>(
-                currentUserDocument?.isAdmin, false) ==
-            true;
+        final isAdmin =
+            valueOrDefault<bool>(currentUserDocument?.isAdmin, false) == true;
 
         if (isAdmin) {
           // Show admin menu: Edit or Continue
@@ -1278,9 +1284,7 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
             height: 58,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isDark
-                  ? const Color(0xFF1E1E1E)
-                  : Colors.white,
+              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
@@ -1357,7 +1361,6 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
       errorBuilder: (_, __, ___) => fallbackIcon,
     );
   }
-
 
   // ═══════════════════════════════════════════════════════════
   // ICON-BASED CATEGORY TILE (for categories without images)
@@ -1671,7 +1674,8 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                       child: _seeAllCard(
                         context,
                         NewProductsWidget.routeName,
-                        FFLocalizations.of(context).getText('home_new_arrivals'),
+                        FFLocalizations.of(context)
+                            .getText('home_new_arrivals'),
                       ),
                     );
                   }
@@ -1809,7 +1813,8 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 44, height: 4,
+              width: 44,
+              height: 4,
               decoration: BoxDecoration(
                 color: muted.withOpacity(0.3),
                 borderRadius: BorderRadius.circular(2),
@@ -1818,7 +1823,8 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
             const SizedBox(height: 16),
             Text(
               categoryKey,
-              style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                  color: text, fontSize: 16, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
             Text(
@@ -1829,10 +1835,12 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
             _menuOption(
               ctx,
               icon: Icons.edit_rounded,
-              label: FFLocalizations.of(context).getText('home_admin_edit_category'),
+              label: FFLocalizations.of(context)
+                  .getText('home_admin_edit_category'),
               color: const Color(0xFF1B7A4E),
               value: 'edit',
-              text: text, muted: muted,
+              text: text,
+              muted: muted,
             ),
             const SizedBox(height: 10),
             _menuOption(
@@ -1841,7 +1849,8 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
               label: FFLocalizations.of(context).getText('home_admin_continue'),
               color: const Color(0xFF3B82F6),
               value: 'continue',
-              text: text, muted: muted,
+              text: text,
+              muted: muted,
             ),
           ],
         ),
@@ -1899,7 +1908,8 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
         child: Row(
           children: [
             Container(
-              width: 42, height: 42,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(11),
@@ -1912,7 +1922,10 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label,
-                      style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w800)),
+                      style: TextStyle(
+                          color: text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800)),
                 ],
               ),
             ),
@@ -1965,7 +1978,7 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
             context.pushNamed(
               ProductDetailsWidget.routeName,
               queryParameters: {
-                'inventoryRef': serializeParam( record.id, ParamType.String),
+                'inventoryRef': serializeParam(record.id, ParamType.String),
               }.withoutNulls,
               extra: <String, dynamic>{
                 '__transition_info__': TransitionInfo(
@@ -2029,7 +2042,10 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
 
                 // ─── TITLE ───
                 Text(
-                  valueOrDefault<String>(record.inventoryName, FFLocalizations.of(context).getText('home_product_fallback')),
+                  valueOrDefault<String>(
+                      record.inventoryName,
+                      FFLocalizations.of(context)
+                          .getText('home_product_fallback')),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.bodyMedium.override(
@@ -2172,9 +2188,9 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
     );
   }
 
-
   // ── product description (2 lines + trailing "...") ──
-  Widget _pbDescription(InventoryRecord r, {required Color color, double size = 10.5}) {
+  Widget _pbDescription(InventoryRecord r,
+      {required Color color, double size = 10.5}) {
     String desc = '';
     try {
       final data = (r as dynamic).snapshotData;
@@ -2182,7 +2198,9 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
         desc = (data['inventory_description'] ??
                 data['description'] ??
                 data['inventoryDescription'] ??
-                '').toString().trim();
+                '')
+            .toString()
+            .trim();
       }
     } catch (_) {}
     if (desc.isEmpty) return const SizedBox.shrink();
@@ -2208,12 +2226,18 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
     try {
       final data = (r as dynamic).snapshotData;
       if (data is Map) {
-        final v = data['created_at'] ?? data['created_time'] ?? data['createdAt'];
-        if (v is DateTime) created = v;
-        else if (v is String) created = DateTime.tryParse(v);
-        else if (v is int) created = DateTime.fromMillisecondsSinceEpoch(v);
+        final v =
+            data['created_at'] ?? data['created_time'] ?? data['createdAt'];
+        if (v is DateTime)
+          created = v;
+        else if (v is String)
+          created = DateTime.tryParse(v);
+        else if (v is int)
+          created = DateTime.fromMillisecondsSinceEpoch(v);
         else if (v != null && v.runtimeType.toString().contains('Timestamp')) {
-          try { created = (v as dynamic).toDate(); } catch (_) {}
+          try {
+            created = (v as dynamic).toDate();
+          } catch (_) {}
         }
       }
     } catch (_) {}
@@ -2221,9 +2245,9 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
     try {
       final data = (r as dynamic).snapshotData;
       if (data is Map) {
-        ship = (data['shipping_days'] ??
-                data['delivery_time'] ??
-                '').toString().trim();
+        ship = (data['shipping_days'] ?? data['delivery_time'] ?? '')
+            .toString()
+            .trim();
       }
     } catch (_) {}
     return ProductBottomInfo(
@@ -2233,12 +2257,12 @@ class _HomeWidgetState extends State<HomeWidget> with TickerProviderStateMixin {
     );
   }
 
-
   // ── seeded shuffle: stable within a build, fresh on refresh ──
   int _shuffleSeed = 0;
   void _reshuffle() {
     if (mounted) setState(() => _shuffleSeed++);
   }
+
   List<T> _shuffleList<T>(List<T> items, {int keepTop = 0}) {
     if (items.length <= keepTop + 1) return items;
     final head = items.take(keepTop).toList();

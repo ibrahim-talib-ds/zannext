@@ -1,4 +1,5 @@
-export '/wishlistfovorite/wishlistfovorite_widget.dart' show WishlistfovoriteWidget;
+export '/wishlistfovorite/wishlistfovorite_widget.dart'
+    show WishlistfovoriteWidget;
 export '/wishlist_prefe/wishlist_prefe_widget.dart' show WishlistPrefeWidget;
 export 'add_product/add_product_widget.dart';
 export 'admin_delivery_partners/admin_delivery_partners_widget.dart';
@@ -11,7 +12,8 @@ export '/order_splash/order_splash_widget.dart' show OrderSplashWidget;
 export '/notification_details/notification_details_widget.dart'
     show NotificationDetailsWidget;
 export '/order_details/order_details_widget.dart' show OrderDetailsWidget;
-export '/delivery_partner/delivery_partner_widget.dart' show DeliveryPartnerWidget;
+export '/delivery_partner/delivery_partner_widget.dart'
+    show DeliveryPartnerWidget;
 export '/order_successiful/order_successiful_widget.dart'
     show OrderSuccessifulWidget;
 export '/wishlist/wishlist_widget.dart' show WishlistWidget;
@@ -36,8 +38,6 @@ export '/profile_edit/profile_edit_widget.dart' show ProfileEditWidget;
 export '/my_adress/my_adress_widget.dart' show MyAdressWidget;
 export '/add_newadress/add_newadress_widget.dart' show AddNewadressWidget;
 export '/welcome/welcome_widget.dart' show WelcomeWidget;
-export '/log_in_method/log_in_method_widget.dart' show LogInMethodWidget;
-export '/sign_in_mobile/sign_in_mobile_widget.dart' show SignInMobileWidget;
 export '/sign_up/sign_up_widget.dart' show SignUpWidget;
 export '/categorys_z/categorys_z_widget.dart' show CategorysZWidget;
 export '/reviews/reviews_widget.dart' show ReviewsWidget;

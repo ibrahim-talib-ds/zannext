@@ -3,7 +3,10 @@ import 'sign_up_widget.dart' show SignUpWidget;
 import 'package:flutter/material.dart';
 
 class SignUpModel extends FlutterFlowModel<SignUpWidget> {
-  ///  State fields for stateful widgets in this page.
+  /// Form key for validation
+  final formKey = GlobalKey<FormState>();
+
+  /// State fields for stateful widgets in this page.
 
   // State field(s) for txtname widget.
   FocusNode? txtnameFocusNode;

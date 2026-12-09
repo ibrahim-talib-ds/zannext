@@ -105,10 +105,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           path: ResetPasswordWidget.routePath,
           builder: (context, params) => ResetPasswordWidget(
             oobCode: params.getParam(
-              'oobCode',
-              ParamType.String,
-              isList: false,
-            ) ?? '',
+                  'oobCode',
+                  ParamType.String,
+                  isList: false,
+                ) ??
+                '',
           ),
         ),
         FFRoute(
@@ -122,35 +123,35 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => OrderSplashWidget(),
         ),
         FFRoute(
-            name: AdminUsersWidget.routeName,
-            path: AdminUsersWidget.routePath,
-            builder: (context, params) => AdminUsersWidget(),
+          name: AdminUsersWidget.routeName,
+          path: AdminUsersWidget.routePath,
+          builder: (context, params) => AdminUsersWidget(),
         ),
         FFRoute(
-            name: AdminProductsWidget.routeName,
-            path: AdminProductsWidget.routePath,
-            builder: (context, params) => AdminProductsWidget(),
+          name: AdminProductsWidget.routeName,
+          path: AdminProductsWidget.routePath,
+          builder: (context, params) => AdminProductsWidget(),
         ),
         FFRoute(
-            name: AdminOrdersWidget.routeName,
-            path: AdminOrdersWidget.routePath,
-            builder: (context, params) => AdminOrdersWidget(),
+          name: AdminOrdersWidget.routeName,
+          path: AdminOrdersWidget.routePath,
+          builder: (context, params) => AdminOrdersWidget(),
         ),
         FFRoute(
-            name: BoostedProductsWidget.routeName,
-            path: BoostedProductsWidget.routePath,
-            builder: (context, params) => BoostedProductsWidget(),
+          name: BoostedProductsWidget.routeName,
+          path: BoostedProductsWidget.routePath,
+          builder: (context, params) => BoostedProductsWidget(),
         ),
         FFRoute(
-            name: NotificationViewWidget.routeName,
-            path: NotificationViewWidget.routePath,
-            builder: (context, params) => NotificationViewWidget(
-              notificationId: params.getParam(
-                'notificationId',
-                ParamType.String,
-                isList: false,
-              ),
+          name: NotificationViewWidget.routeName,
+          path: NotificationViewWidget.routePath,
+          builder: (context, params) => NotificationViewWidget(
+            notificationId: params.getParam(
+              'notificationId',
+              ParamType.String,
+              isList: false,
             ),
+          ),
         ),
         FFRoute(
           name: NotificationDetailsWidget.routeName,
@@ -296,16 +297,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: WelcomeWidget.routeName,
           path: WelcomeWidget.routePath,
           builder: (context, params) => WelcomeWidget(),
-        ),
-        FFRoute(
-          name: LogInMethodWidget.routeName,
-          path: LogInMethodWidget.routePath,
-          builder: (context, params) => LogInMethodWidget(),
-        ),
-        FFRoute(
-          name: SignInMobileWidget.routeName,
-          path: SignInMobileWidget.routePath,
-          builder: (context, params) => SignInMobileWidget(),
         ),
         FFRoute(
           name: SignUpWidget.routeName,

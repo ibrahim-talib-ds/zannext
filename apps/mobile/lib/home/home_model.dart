@@ -35,5 +35,8 @@ class HomeModel extends FlutterFlowModel<HomeWidget> {
   void initState(BuildContext context) {}
 
   @override
-  void dispose() {}
+  void dispose() {
+    pageViewController?.dispose();
+    pageViewController = null;
+  }
 }

@@ -1,5 +1,6 @@
 import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
+import '/components/auth_method_options_widget.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/internationalization.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -32,6 +33,18 @@ class _SignUpWidgetState extends State<SignUpWidget>
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
+  static const double _tabletBreakpoint = 650.0;
+  static const double _desktopBreakpoint = 1100.0;
+  // Fixed ZanNext authentication palette (independent of the app's light theme).
+  static const Color _bgObsidian = Color(0xFF060B09);
+  static const Color _cardDark = Color(0xFF0C1411);
+  static const Color _inputDark = Color(0xFF15201C);
+  static const Color _borderDark = Color(0xFF22332D);
+  static const Color _emeraldBright = Color(0xFF19B87A);
+  static const Color _emeraldDeep = Color(0xFF062E20);
+  static const Color _textPrimary = Color(0xFFF3F7F5);
+  static const Color _textMuted = Color(0xFF8EA199);
+
   @override
   void initState() {
     super.initState();
@@ -51,11 +64,60 @@ class _SignUpWidgetState extends State<SignUpWidget>
     _model.textPassortTextController ??= TextEditingController();
     _model.textPassortFocusNode ??= FocusNode();
 
+    _model.txtnameTextController?.addListener(_onFormFieldChanged);
+    _model.txtemailTextController?.addListener(_onFormFieldChanged);
+    _model.textPassortTextController?.addListener(_onFormFieldChanged);
+
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
+  }
+
+  void _onFormFieldChanged() {
+    if (mounted) safeSetState(() {});
+  }
+
+  bool get _canSubmit {
+    return !_model.isSubmitting &&
+        _model.checkboxValue == true &&
+        (_model.txtnameTextController?.text.trim().isNotEmpty ?? false) &&
+        (_model.txtemailTextController?.text.trim().isNotEmpty ?? false) &&
+        ((_model.textPassortTextController?.text.length ?? 0) >= 8);
+  }
+
+  Future<void> _submitSignUp(BuildContext context) async {
+    if (!_canSubmit) return;
+
+    if (_model.formKey.currentState != null &&
+        !_model.formKey.currentState!.validate()) {
+      return;
+    }
+
+    logFirebaseEvent('SIGN_UP_PAGE_SIGN_UP_BTN_ON_TAP');
+    GoRouter.of(context).prepareAuthEvent();
+
+    safeSetState(() => _model.isSubmitting = true);
+    try {
+      final user = await authManager.signUpWithDetails(
+        context,
+        email: _model.txtemailTextController!.text.trim(),
+        password: _model.textPassortTextController!.text,
+        displayName: _model.txtnameTextController!.text.trim(),
+        phoneNumber: _model.txtphoneTextController!.text.trim(),
+      );
+      if (user == null) return;
+
+      if (mounted) {
+        context.goNamedAuth(HomeWidget.routeName, context.mounted);
+      }
+    } finally {
+      if (mounted) safeSetState(() => _model.isSubmitting = false);
+    }
   }
 
   @override
   void dispose() {
+    _model.txtnameTextController?.removeListener(_onFormFieldChanged);
+    _model.txtemailTextController?.removeListener(_onFormFieldChanged);
+    _model.textPassortTextController?.removeListener(_onFormFieldChanged);
     _model.dispose();
     super.dispose();
   }
@@ -63,7 +125,6 @@ class _SignUpWidgetState extends State<SignUpWidget>
   @override
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
-    final topPad = MediaQuery.of(context).padding.top;
 
     return GestureDetector(
       onTap: () {
@@ -72,414 +133,158 @@ class _SignUpWidgetState extends State<SignUpWidget>
       },
       child: Scaffold(
         key: scaffoldKey,
-        backgroundColor: theme.primaryBackground,
-        body: Stack(
-          children: [
-            // ---------- Background gradient ----------
-            Container(
-              height: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [theme.primary, const Color(0xFF053020)],
-                  stops: const [0, 1],
-                  begin: AlignmentDirectional(-1, -1),
-                  end: AlignmentDirectional(1, 1),
-                ),
-              ),
-            ),
+        backgroundColor: _bgObsidian,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            if (width >= _desktopBreakpoint) {
+              return _buildDesktopLayout(context, theme);
+            } else if (width >= _tabletBreakpoint) {
+              return _buildTabletLayout(context, theme);
+            } else {
+              return _buildMobileLayout(context, theme);
+            }
+          },
+        ),
+      ),
+    );
+  }
 
-            // ---------- Decorative circles ----------
-            Positioned(
-              top: -80,
-              right: -60,
-              child: Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.06),
-                  shape: BoxShape.circle,
+  Widget _buildDesktopLayout(BuildContext context, FlutterFlowTheme theme) {
+    return Row(
+      children: [
+        Expanded(
+          flex: 5,
+          child: _buildBrandShowcasePanel(context, theme),
+        ),
+        Expanded(
+          flex: 6,
+          child: Container(
+            height: double.infinity,
+            color: _bgObsidian,
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 24,
+                  left: 28,
+                  child: _buildBackButton(context, theme, darkSurface: true),
                 ),
-              ),
-            ),
-            Positioned(
-              top: 120,
-              left: -100,
-              child: Container(
-                width: 180,
-                height: 180,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.04),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-
-            // ---------- Main content ----------
-            SafeArea(
-              top: false,
-              child: Column(
-                children: [
-                  // Back button top-left
-                  Padding(
-                    padding:
-                        EdgeInsetsDirectional.fromSTEB(8, topPad + 8, 16, 0),
-                    child: Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => context.safePop(),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: const Icon(
-                              Icons.arrow_back_rounded,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ],
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 40,
+                      vertical: 44,
                     ),
-                  ),
-
-                  const Spacer(flex: 2),
-
-                  // ---------- Title ----------
-                  Column(
-                    children: [
-                      Text(
-                        FFLocalizations.of(context).getText('signup_title'),
-                        textAlign: TextAlign.center,
-                        style: theme.headlineMedium.override(
-                          font: GoogleFonts.interTight(
-                            fontWeight: FontWeight.w800,
-                            fontStyle: theme.headlineMedium.fontStyle,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Container(
+                        padding: const EdgeInsets.all(34),
+                        decoration: BoxDecoration(
+                          color: _cardDark,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: _borderDark.withOpacity(0.7),
                           ),
-                          color: Colors.white,
-                          fontSize: 28,
-                          letterSpacing: 0.0,
-                          fontWeight: FontWeight.w800,
-                          fontStyle: theme.headlineMedium.fontStyle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.25),
+                              blurRadius: 36,
+                              offset: const Offset(0, 14),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        FFLocalizations.of(context).getText('signup_subtitle'),
-                        textAlign: TextAlign.center,
-                        style: theme.bodyMedium.override(
-                          font: GoogleFonts.inter(
-                            fontWeight: FontWeight.w400,
-                            fontStyle: theme.bodyMedium.fontStyle,
-                          ),
-                          color: Colors.white70,
-                          fontSize: 14,
-                          letterSpacing: 0.0,
-                          fontWeight: FontWeight.w400,
-                          fontStyle: theme.bodyMedium.fontStyle,
-                        ),
-                      ),
-                    ],
-                  )
-                      .animate()
-                      .fadeIn(duration: 500.ms)
-                      .moveY(begin: 20, end: 0),
-
-                  const Spacer(flex: 1),
-
-                  // ---------- Form card ----------
-                  Expanded(
-                    flex: 11,
-                    child: Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: theme.secondaryBackground,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(32),
-                          topRight: Radius.circular(32),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.15),
-                            blurRadius: 30,
-                            offset: const Offset(0, -8),
-                          ),
-                        ],
-                      ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                            24, 28, 24, 32),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Name
-                            _fieldLabel(context, FFLocalizations.of(context).getText('signup_label_full_name')),
-                            const SizedBox(height: 8),
-                            _textField(
-                              context,
-                              controller: _model.txtnameTextController!,
-                              focusNode: _model.txtnameFocusNode!,
-                              hint: FFLocalizations.of(context).getText('signup_hint_name'),
-                              icon: Icons.person_outline_rounded,
-                              textCapitalization: TextCapitalization.words,
-                              validator: _model
-                                  .txtnameTextControllerValidator
-                                  .asValidator(context),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Phone
-                            _fieldLabel(context, FFLocalizations.of(context).getText('signup_label_phone')),
-                            const SizedBox(height: 8),
-                            _textField(
-                              context,
-                              controller: _model.txtphoneTextController!,
-                              focusNode: _model.txtphoneFocusNode!,
-                              hint: FFLocalizations.of(context).getText('signup_hint_phone'),
-                              icon: Icons.phone_outlined,
-                              keyboardType: TextInputType.phone,
-                              autofillHints: const [
-                                AutofillHints.telephoneNumber
-                              ],
-                              validator: _model
-                                  .txtphoneTextControllerValidator
-                                  .asValidator(context),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Email
-                            _fieldLabel(context, FFLocalizations.of(context).getText('signup_label_email')),
-                            const SizedBox(height: 8),
-                            _textField(
-                              context,
-                              controller: _model.txtemailTextController!,
-                              focusNode: _model.txtemailFocusNode!,
-                              hint: FFLocalizations.of(context).getText('signup_hint_email'),
-                              icon: Icons.alternate_email_rounded,
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [AutofillHints.email],
-                              validator: _model
-                                  .txtemailTextControllerValidator
-                                  .asValidator(context),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Password
-                            _fieldLabel(context, FFLocalizations.of(context).getText('signup_label_password')),
-                            const SizedBox(height: 8),
-                            _passwordField(context),
-                            const SizedBox(height: 16),
-
-                            // Consent checkbox
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: Checkbox(
-                                      value: _model.checkboxValue ??= true,
-                                      onChanged: (v) => safeSetState(
-                                          () => _model.checkboxValue = v!),
-                                      activeColor: theme.primary,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      side: BorderSide(
-                                        color: theme.alternate,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: RichText(
-                                    textScaler:
-                                        MediaQuery.of(context).textScaler,
-                                    text: TextSpan(
-                                      children: [
-                                        TextSpan(
-                                          text: FFLocalizations.of(context).getText('signup_agree_prefix'),
-                                          style: theme.bodySmall.override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w400,
-                                              fontStyle: theme
-                                                  .bodySmall.fontStyle,
-                                            ),
-                                            color: theme.secondaryText,
-                                            fontSize: 12,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w400,
-                                            fontStyle:
-                                                theme.bodySmall.fontStyle,
-                                            lineHeight: 1.5,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: FFLocalizations.of(context).getText('signup_terms'),
-                                          style: theme.bodySmall.override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w600,
-                                              fontStyle: theme
-                                                  .bodySmall.fontStyle,
-                                            ),
-                                            color: theme.primary,
-                                            fontSize: 12,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w600,
-                                            fontStyle:
-                                                theme.bodySmall.fontStyle,
-                                            lineHeight: 1.5,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: FFLocalizations.of(context).getText('signup_and'),
-                                          style: theme.bodySmall.override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w400,
-                                              fontStyle: theme
-                                                  .bodySmall.fontStyle,
-                                            ),
-                                            color: theme.secondaryText,
-                                            fontSize: 12,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w400,
-                                            fontStyle:
-                                                theme.bodySmall.fontStyle,
-                                            lineHeight: 1.5,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: FFLocalizations.of(context).getText('signup_privacy'),
-                                          style: theme.bodySmall.override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w600,
-                                              fontStyle: theme
-                                                  .bodySmall.fontStyle,
-                                            ),
-                                            color: theme.primary,
-                                            fontSize: 12,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w600,
-                                            fontStyle:
-                                                theme.bodySmall.fontStyle,
-                                            lineHeight: 1.5,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            _buildDesktopFormHeader(context, theme),
                             const SizedBox(height: 24),
-
-                            // Sign Up button
-                            _signUpButton(context),
-                            const SizedBox(height: 24),
-
-                            // Divider
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Divider(
-                                    color: theme.alternate,
-                                    height: 1,
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12),
-                                  child: Text(
-                                    '',
-                                    style: theme.bodySmall.override(
-                                      font: GoogleFonts.inter(
-                                        fontWeight: FontWeight.w500,
-                                        fontStyle: theme.bodySmall.fontStyle,
-                                      ),
-                                      color: theme.secondaryText,
-                                      fontSize: 12,
-                                      letterSpacing: 0.0,
-                                      fontWeight: FontWeight.w500,
-                                      fontStyle: theme.bodySmall.fontStyle,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Divider(
-                                    color: theme.alternate,
-                                    height: 1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 20),
-
-
-                            // Sign In link
-                            Center(
-                              child: GestureDetector(
-                                onTap: () {
-                                  context.pushNamed(
-                                    LogInWidget.routeName,
-                                  );
-                                },
-                                child: RichText(
-                                  textAlign: TextAlign.center,
-                                  text: TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: FFLocalizations.of(context).getText('signup_have_account'),
-                                        style: theme.bodyMedium.override(
-                                          font: GoogleFonts.inter(
-                                            fontWeight: FontWeight.w400,
-                                            fontStyle:
-                                                theme.bodyMedium.fontStyle,
-                                          ),
-                                          color: theme.secondaryText,
-                                          fontSize: 13,
-                                          letterSpacing: 0.0,
-                                          fontWeight: FontWeight.w400,
-                                          fontStyle:
-                                              theme.bodyMedium.fontStyle,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: FFLocalizations.of(context).getText('signup_sign_in_link'),
-                                        style: theme.bodyMedium.override(
-                                          font: GoogleFonts.inter(
-                                            fontWeight: FontWeight.w700,
-                                            fontStyle:
-                                                theme.bodyMedium.fontStyle,
-                                          ),
-                                          color: theme.primary,
-                                          fontSize: 13,
-                                          letterSpacing: 0.0,
-                                          fontWeight: FontWeight.w700,
-                                          fontStyle:
-                                              theme.bodyMedium.fontStyle,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                            _buildFormBody(context, theme),
                           ],
                         ),
                       ),
-                    )
-                        .animate()
-                        .fadeIn(delay: 300.ms, duration: 500.ms)
-                        .moveY(begin: 40, end: 0),
+                    ),
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTabletLayout(BuildContext context, FlutterFlowTheme theme) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _bgObsidian,
+            const Color(0xFF062519),
+            _bgObsidian,
+          ],
+          stops: const [0.0, 0.5, 1.0],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              child: Row(
+                children: [
+                  _buildBackButton(context, theme, darkSurface: true),
                 ],
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 20,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Container(
+                      padding: const EdgeInsets.all(34),
+                      decoration: BoxDecoration(
+                        color: _cardDark,
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(
+                          color: _borderDark.withOpacity(0.7),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.3),
+                            blurRadius: 34,
+                            offset: const Offset(0, 14),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildTitleHeader(
+                            context,
+                            theme,
+                            showLogo: true,
+                            logoSize: 72,
+                            titleColor: _textPrimary,
+                            subtitleColor: _textMuted,
+                          ),
+                          const SizedBox(height: 24),
+                          _buildFormBody(context, theme),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -488,9 +293,640 @@ class _SignUpWidgetState extends State<SignUpWidget>
     );
   }
 
-  // ============================================================
-  // FIELD LABEL
-  // ============================================================
+  Widget _buildMobileLayout(BuildContext context, FlutterFlowTheme theme) {
+    final topPad = MediaQuery.of(context).padding.top;
+
+    return Stack(
+      children: [
+        Container(
+          height: double.infinity,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [_emeraldDeep, _bgObsidian],
+              stops: const [0, 1],
+              begin: AlignmentDirectional(-1, -1),
+              end: AlignmentDirectional(1, 1),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -80,
+          right: -60,
+          child: Container(
+            width: 200,
+            height: 200,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.06),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        Positioned(
+          top: 120,
+          left: -100,
+          child: Container(
+            width: 180,
+            height: 180,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.04),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(12, topPad + 8, 16, 0),
+                child: Row(
+                  children: [
+                    _buildBackButton(context, theme, darkSurface: false),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              _buildTitleHeader(
+                context,
+                theme,
+                showLogo: false,
+                logoSize: 72,
+                titleColor: Colors.white,
+                subtitleColor: Colors.white70,
+              ).animate().fadeIn(duration: 450.ms).moveY(begin: 18, end: 0),
+              const SizedBox(height: 18),
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: _cardDark,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(32),
+                      topRight: Radius.circular(32),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.18),
+                        blurRadius: 30,
+                        offset: const Offset(0, -8),
+                      ),
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      24,
+                      26,
+                      24,
+                      32 + MediaQuery.of(context).padding.bottom,
+                    ),
+                    child: _buildFormBody(context, theme),
+                  ),
+                )
+                    .animate()
+                    .fadeIn(delay: 200.ms, duration: 450.ms)
+                    .moveY(begin: 30, end: 0),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBrandShowcasePanel(
+    BuildContext context,
+    FlutterFlowTheme theme,
+  ) {
+    return Container(
+      height: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            const Color(0xFF062B1D),
+            _emeraldDeep,
+            const Color(0xFF031911),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -90,
+            left: -70,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.05),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -110,
+            right: -80,
+            child: Container(
+              width: 340,
+              height: 340,
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.18),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 44),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/images/zannext_logo.png',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      'ZanNext',
+                      style: theme.headlineSmall.override(
+                        font: GoogleFonts.interTight(
+                          fontWeight: FontWeight.w800,
+                        ),
+                        color: Colors.white,
+                        fontSize: 22,
+                      ),
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Join ZanNext',
+                      style: theme.displaySmall.override(
+                        font: GoogleFonts.interTight(
+                          fontWeight: FontWeight.w800,
+                        ),
+                        color: Colors.white,
+                        fontSize: 36,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'The next generation of smart shopping and commerce.',
+                      style: theme.bodyLarge.override(
+                        font: GoogleFonts.inter(
+                          fontWeight: FontWeight.w400,
+                        ),
+                        color: Colors.white.withOpacity(0.85),
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    _buildFeatureRow(
+                      icon: Icons.rocket_launch_rounded,
+                      text: 'Create your account in seconds',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildFeatureRow(
+                      icon: Icons.verified_user_outlined,
+                      text: 'Protected profile & order history',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildFeatureRow(
+                      icon: Icons.devices_rounded,
+                      text: 'Access anywhere on phone, tablet & web',
+                    ),
+                  ],
+                ),
+                Text(
+                  'Fast. Secure. Seamless.',
+                  style: theme.bodyMedium.override(
+                    font: GoogleFonts.inter(
+                      fontWeight: FontWeight.w600,
+                    ),
+                    color: Colors.white.withOpacity(0.7),
+                    fontSize: 13,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeatureRow({
+    required IconData icon,
+    required String text,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.14),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            text,
+            style: GoogleFonts.inter(
+              color: Colors.white.withOpacity(0.9),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBackButton(
+    BuildContext context,
+    FlutterFlowTheme theme, {
+    required bool darkSurface,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => context.safePop(),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: darkSurface ? _cardDark : Colors.white.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(24),
+          border: darkSurface
+              ? Border.all(color: _borderDark.withOpacity(0.7))
+              : null,
+        ),
+        child: Icon(
+          Icons.arrow_back_rounded,
+          color: darkSurface ? _textPrimary : Colors.white,
+          size: 22,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopFormHeader(
+    BuildContext context,
+    FlutterFlowTheme theme,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          FFLocalizations.of(context).getText('signup_title'),
+          style: theme.headlineMedium.override(
+            font: GoogleFonts.interTight(
+              fontWeight: FontWeight.w800,
+              fontStyle: theme.headlineMedium.fontStyle,
+            ),
+            color: _textPrimary,
+            fontSize: 28,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          FFLocalizations.of(context).getText('signup_subtitle'),
+          style: theme.bodyMedium.override(
+            font: GoogleFonts.inter(
+              fontWeight: FontWeight.w400,
+              fontStyle: theme.bodyMedium.fontStyle,
+            ),
+            color: _textMuted,
+            fontSize: 14,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTitleHeader(
+    BuildContext context,
+    FlutterFlowTheme theme, {
+    required bool showLogo,
+    required double logoSize,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    return Column(
+      children: [
+        if (showLogo) ...[
+          Container(
+            width: logoSize,
+            height: logoSize,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.16),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: Image.asset(
+                'assets/images/zannext_logo.png',
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        Text(
+          FFLocalizations.of(context).getText('signup_title'),
+          textAlign: TextAlign.center,
+          style: theme.headlineMedium.override(
+            font: GoogleFonts.interTight(
+              fontWeight: FontWeight.w800,
+              fontStyle: theme.headlineMedium.fontStyle,
+            ),
+            color: titleColor,
+            fontSize: 28,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          FFLocalizations.of(context).getText('signup_subtitle'),
+          textAlign: TextAlign.center,
+          style: theme.bodyMedium.override(
+            font: GoogleFonts.inter(
+              fontWeight: FontWeight.w400,
+              fontStyle: theme.bodyMedium.fontStyle,
+            ),
+            color: subtitleColor,
+            fontSize: 14,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormBody(BuildContext context, FlutterFlowTheme theme) {
+    return Form(
+      key: _model.formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _fieldLabel(
+            context,
+            FFLocalizations.of(context).getText('signup_label_full_name'),
+          ),
+          const SizedBox(height: 8),
+          _textField(
+            context,
+            controller: _model.txtnameTextController!,
+            focusNode: _model.txtnameFocusNode!,
+            hint: FFLocalizations.of(context).getText('signup_hint_name'),
+            icon: Icons.person_outline_rounded,
+            textCapitalization: TextCapitalization.words,
+            validator:
+                _model.txtnameTextControllerValidator?.asValidator(context),
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel(
+            context,
+            FFLocalizations.of(context).getVariableText(
+              enText: 'Phone number (optional)',
+              swText: 'Namba ya simu (si lazima)',
+            ),
+          ),
+          const SizedBox(height: 8),
+          _textField(
+            context,
+            controller: _model.txtphoneTextController!,
+            focusNode: _model.txtphoneFocusNode!,
+            hint: FFLocalizations.of(context).getText('signup_hint_phone'),
+            icon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            autofillHints: const [AutofillHints.telephoneNumber],
+            validator:
+                _model.txtphoneTextControllerValidator?.asValidator(context),
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel(
+            context,
+            FFLocalizations.of(context).getText('signup_label_email'),
+          ),
+          const SizedBox(height: 8),
+          _textField(
+            context,
+            controller: _model.txtemailTextController!,
+            focusNode: _model.txtemailFocusNode!,
+            hint: FFLocalizations.of(context).getText('signup_hint_email'),
+            icon: Icons.alternate_email_rounded,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            validator:
+                _model.txtemailTextControllerValidator?.asValidator(context),
+          ),
+          const SizedBox(height: 16),
+          _fieldLabel(
+            context,
+            FFLocalizations.of(context).getText('signup_label_password'),
+          ),
+          const SizedBox(height: 8),
+          _passwordField(context),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Switch.adaptive(
+                value: _model.checkboxValue ?? false,
+                onChanged: (value) =>
+                    safeSetState(() => _model.checkboxValue = value),
+                activeTrackColor: _emeraldBright,
+                activeColor: Colors.white,
+                inactiveTrackColor: _borderDark,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: RichText(
+                  textScaler: MediaQuery.of(context).textScaler,
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: FFLocalizations.of(context)
+                            .getText('signup_agree_prefix'),
+                        style: theme.bodySmall.override(
+                          font: GoogleFonts.inter(
+                            fontWeight: FontWeight.w400,
+                            fontStyle: theme.bodySmall.fontStyle,
+                          ),
+                          color: _textMuted,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                        ),
+                      ),
+                      TextSpan(
+                        text:
+                            FFLocalizations.of(context).getText('signup_terms'),
+                        style: theme.bodySmall.override(
+                          font: GoogleFonts.inter(
+                            fontWeight: FontWeight.w600,
+                            fontStyle: theme.bodySmall.fontStyle,
+                          ),
+                          color: _emeraldBright,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                        ),
+                      ),
+                      TextSpan(
+                        text: FFLocalizations.of(context).getText('signup_and'),
+                        style: theme.bodySmall.override(
+                          font: GoogleFonts.inter(
+                            fontWeight: FontWeight.w400,
+                            fontStyle: theme.bodySmall.fontStyle,
+                          ),
+                          color: _textMuted,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                        ),
+                      ),
+                      TextSpan(
+                        text: FFLocalizations.of(context)
+                            .getText('signup_privacy'),
+                        style: theme.bodySmall.override(
+                          font: GoogleFonts.inter(
+                            fontWeight: FontWeight.w600,
+                            fontStyle: theme.bodySmall.fontStyle,
+                          ),
+                          color: _emeraldBright,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _signUpButton(context),
+          const SizedBox(height: 24),
+          AuthMethodOptions(
+            onGoogleTap: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    FFLocalizations.of(context).getVariableText(
+                      enText:
+                          'Google sign-up is not connected yet. Please use email for now.',
+                      swText:
+                          'Usajili kwa Google bado haujaunganishwa. Tafadhali tumia barua pepe kwa sasa.',
+                    ),
+                  ),
+                ),
+              );
+            },
+            onPhoneTap: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    FFLocalizations.of(context).getVariableText(
+                      enText:
+                          'SMS verification is not connected yet. Please use email for now.',
+                      swText:
+                          'Uthibitishaji wa SMS bado haujaunganishwa. Tafadhali tumia barua pepe kwa sasa.',
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Divider(
+                  color: _borderDark,
+                  height: 1,
+                ),
+              ),
+              Expanded(
+                child: Divider(
+                  color: _borderDark,
+                  height: 1,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Center(
+            child: GestureDetector(
+              onTap: () {
+                context.pushNamed(
+                  LogInWidget.routeName,
+                );
+              },
+              child: RichText(
+                textAlign: TextAlign.center,
+                text: TextSpan(
+                  children: [
+                    TextSpan(
+                      text: FFLocalizations.of(context)
+                          .getText('signup_have_account'),
+                      style: theme.bodyMedium.override(
+                        font: GoogleFonts.inter(
+                          fontWeight: FontWeight.w400,
+                          fontStyle: theme.bodyMedium.fontStyle,
+                        ),
+                        color: _textMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                    TextSpan(
+                      text: FFLocalizations.of(context)
+                          .getText('signup_sign_in_link'),
+                      style: theme.bodyMedium.override(
+                        font: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          fontStyle: theme.bodyMedium.fontStyle,
+                        ),
+                        color: _emeraldBright,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _fieldLabel(BuildContext context, String text) {
     final theme = FlutterFlowTheme.of(context);
     return Text(
@@ -500,18 +936,13 @@ class _SignUpWidgetState extends State<SignUpWidget>
           fontWeight: FontWeight.w700,
           fontStyle: theme.bodySmall.fontStyle,
         ),
-        color: theme.primaryText,
+        color: _textPrimary,
         fontSize: 12,
         letterSpacing: 0.5,
-        fontWeight: FontWeight.w700,
-        fontStyle: theme.bodySmall.fontStyle,
       ),
     );
   }
 
-  // ============================================================
-  // TEXT FIELD
-  // ============================================================
   Widget _textField(
     BuildContext context, {
     required TextEditingController controller,
@@ -537,13 +968,10 @@ class _SignUpWidgetState extends State<SignUpWidget>
           fontWeight: FontWeight.w500,
           fontStyle: theme.bodyMedium.fontStyle,
         ),
-        color: theme.primaryText,
+        color: _textPrimary,
         fontSize: 15,
-        letterSpacing: 0.0,
-        fontWeight: FontWeight.w500,
-        fontStyle: theme.bodyMedium.fontStyle,
       ),
-      cursorColor: theme.primary,
+      cursorColor: _emeraldBright,
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: theme.bodyMedium.override(
@@ -551,23 +979,19 @@ class _SignUpWidgetState extends State<SignUpWidget>
             fontWeight: FontWeight.w400,
             fontStyle: theme.bodyMedium.fontStyle,
           ),
-          color: theme.secondaryText,
+          color: _textMuted,
           fontSize: 14,
-          letterSpacing: 0.0,
-          fontWeight: FontWeight.w400,
-          fontStyle: theme.bodyMedium.fontStyle,
         ),
-        prefixIcon: Icon(icon, color: theme.secondaryText, size: 20),
+        prefixIcon: Icon(icon, color: _textMuted, size: 20),
         filled: true,
-        fillColor: theme.primaryBackground,
-        contentPadding:
-            const EdgeInsetsDirectional.fromSTEB(12, 18, 12, 18),
+        fillColor: _inputDark,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 18, 12, 18),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: theme.alternate, width: 1),
+          borderSide: BorderSide(color: _borderDark, width: 1),
           borderRadius: BorderRadius.circular(14),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: theme.primary, width: 1.5),
+          borderSide: BorderSide(color: _emeraldBright, width: 1.5),
           borderRadius: BorderRadius.circular(14),
         ),
         errorBorder: OutlineInputBorder(
@@ -582,9 +1006,6 @@ class _SignUpWidgetState extends State<SignUpWidget>
     );
   }
 
-  // ============================================================
-  // PASSWORD FIELD
-  // ============================================================
   Widget _passwordField(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
 
@@ -593,38 +1014,34 @@ class _SignUpWidgetState extends State<SignUpWidget>
       focusNode: _model.textPassortFocusNode,
       obscureText: !_model.textPassortVisibility,
       autofillHints: const [AutofillHints.newPassword],
+      textInputAction: TextInputAction.done,
+      onFieldSubmitted: (_) => _submitSignUp(context),
       validator:
-          _model.textPassortTextControllerValidator.asValidator(context),
+          _model.textPassortTextControllerValidator?.asValidator(context),
       style: theme.bodyMedium.override(
         font: GoogleFonts.inter(
           fontWeight: FontWeight.w500,
           fontStyle: theme.bodyMedium.fontStyle,
         ),
-        color: theme.primaryText,
+        color: _textPrimary,
         fontSize: 15,
-        letterSpacing: 0.0,
-        fontWeight: FontWeight.w500,
-        fontStyle: theme.bodyMedium.fontStyle,
       ),
-      cursorColor: theme.primary,
+      cursorColor: _emeraldBright,
       decoration: InputDecoration(
         hintText: '••••••••',
         helperText: 'Use at least 8 characters',
-        helperStyle: theme.bodySmall.copyWith(color: theme.secondaryText),
+        helperStyle: theme.bodySmall.copyWith(color: _textMuted),
         hintStyle: theme.bodyMedium.override(
           font: GoogleFonts.inter(
             fontWeight: FontWeight.w400,
             fontStyle: theme.bodyMedium.fontStyle,
           ),
-          color: theme.secondaryText,
+          color: _textMuted,
           fontSize: 14,
-          letterSpacing: 0.0,
-          fontWeight: FontWeight.w400,
-          fontStyle: theme.bodyMedium.fontStyle,
         ),
         prefixIcon: Icon(
           Icons.lock_outline_rounded,
-          color: theme.secondaryText,
+          color: _textMuted,
           size: 20,
         ),
         suffixIcon: InkWell(
@@ -635,20 +1052,19 @@ class _SignUpWidgetState extends State<SignUpWidget>
             _model.textPassortVisibility
                 ? Icons.visibility_outlined
                 : Icons.visibility_off_outlined,
-            color: theme.secondaryText,
+            color: _textMuted,
             size: 20,
           ),
         ),
         filled: true,
-        fillColor: theme.primaryBackground,
-        contentPadding:
-            const EdgeInsetsDirectional.fromSTEB(12, 18, 12, 18),
+        fillColor: _inputDark,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 18, 12, 18),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: theme.alternate, width: 1),
+          borderSide: BorderSide(color: _borderDark, width: 1),
           borderRadius: BorderRadius.circular(14),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: theme.primary, width: 1.5),
+          borderSide: BorderSide(color: _emeraldBright, width: 1.5),
           borderRadius: BorderRadius.circular(14),
         ),
         errorBorder: OutlineInputBorder(
@@ -663,38 +1079,11 @@ class _SignUpWidgetState extends State<SignUpWidget>
     );
   }
 
-  // ============================================================
-  // SIGN UP BUTTON
-  // ============================================================
   Widget _signUpButton(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
 
     return FFButtonWidget(
-      onPressed: (_model.isSubmitting ||
-              _model.txtnameTextController.text.trim().isEmpty ||
-              _model.txtemailTextController.text.trim().isEmpty ||
-              _model.textPassortTextController.text.length < 8)
-          ? null
-          : () async {
-              logFirebaseEvent('SIGN_UP_PAGE_SIGN_UP_BTN_ON_TAP');
-              GoRouter.of(context).prepareAuthEvent();
-
-              safeSetState(() => _model.isSubmitting = true);
-              try {
-                final user = await authManager.signUpWithDetails(
-                  context,
-                  email: _model.txtemailTextController.text.trim(),
-                  password: _model.textPassortTextController.text,
-                  displayName: _model.txtnameTextController.text.trim(),
-                  phoneNumber: _model.txtphoneTextController.text.trim(),
-                );
-                if (user == null) return;
-
-                context.goNamedAuth(HomeWidget.routeName, context.mounted);
-              } finally {
-                if (mounted) safeSetState(() => _model.isSubmitting = false);
-              }
-            },
+      onPressed: _canSubmit ? () => _submitSignUp(context) : null,
       text: _model.isSubmitting
           ? 'Creating account…'
           : FFLocalizations.of(context).getText('signup_button'),
@@ -703,7 +1092,7 @@ class _SignUpWidgetState extends State<SignUpWidget>
         height: 52,
         padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
         iconPadding: EdgeInsets.zero,
-        color: theme.primary,
+        color: _emeraldBright,
         textStyle: theme.titleSmall.override(
           font: GoogleFonts.interTight(
             fontWeight: FontWeight.w700,
@@ -711,9 +1100,6 @@ class _SignUpWidgetState extends State<SignUpWidget>
           ),
           color: Colors.white,
           fontSize: 16,
-          letterSpacing: 0.0,
-          fontWeight: FontWeight.w700,
-          fontStyle: theme.titleSmall.fontStyle,
         ),
         elevation: 0,
         borderSide: BorderSide(
@@ -721,53 +1107,7 @@ class _SignUpWidgetState extends State<SignUpWidget>
           width: 1,
         ),
         borderRadius: BorderRadius.circular(14),
-        disabledColor: theme.secondaryText,
-      ),
-    );
-  }
-
-  // ============================================================
-  // SOCIAL BUTTON
-  // ============================================================
-  Widget _socialButton(
-    BuildContext context, {
-    required String label,
-    required Widget icon,
-    required VoidCallback onTap,
-  }) {
-    final theme = FlutterFlowTheme.of(context);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          color: theme.primaryBackground,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: theme.alternate, width: 1),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            icon,
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: theme.bodyMedium.override(
-                font: GoogleFonts.inter(
-                  fontWeight: FontWeight.w600,
-                  fontStyle: theme.bodyMedium.fontStyle,
-                ),
-                color: theme.primaryText,
-                fontSize: 14,
-                letterSpacing: 0.0,
-                fontWeight: FontWeight.w600,
-                fontStyle: theme.bodyMedium.fontStyle,
-              ),
-            ),
-          ],
-        ),
+        disabledColor: _textMuted,
       ),
     );
   }
