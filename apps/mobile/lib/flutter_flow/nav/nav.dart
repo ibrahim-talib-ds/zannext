@@ -158,6 +158,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => NotificationDetailsWidget(),
         ),
         FFRoute(
+          name: AdminDeliveryPartnersWidget.routeName,
+          path: AdminDeliveryPartnersWidget.routePath,
+          builder: (context, params) => const AdminDeliveryPartnersWidget(),
+        ),
+        FFRoute(
           name: DeliveryPartnerWidget.routeName,
           path: DeliveryPartnerWidget.routePath,
           builder: (context, params) => DeliveryPartnerWidget(),

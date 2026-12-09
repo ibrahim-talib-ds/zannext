@@ -462,6 +462,22 @@ class _AdminDashboardWidgetState extends State<AdminDashboardWidget> {
             children: [
               Expanded(
                 child: _adminAction(
+                  icon: Icons.delivery_dining,
+                  color: kBlue,
+                  label: 'Delivery partners',
+                  onTap: () =>
+                      context.pushNamed(AdminDeliveryPartnersWidget.routeName),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _adminAction(
                   icon: Icons.flag_outlined,
                   color: kRed,
                   label: FFLocalizations.of(context).getText('ad_action_reports'),

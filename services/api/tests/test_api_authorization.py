@@ -192,6 +192,7 @@ class ApiAuthorizationTests(unittest.TestCase):
             ("GET", "/delivery/jobs"),
             ("GET", "/admin/delivery-partners"),
             ("PATCH", "/admin/delivery-partners/courier-1/approve"),
+            ("PATCH", "/admin/delivery-partners/courier-1/status"),
             ("POST", "/orders/order-1/delivery/assign"),
             ("POST", "/orders/order-1/delivery/approve-fee"),
             ("POST", "/orders/order-1/delivery/accept"),
@@ -204,6 +205,16 @@ class ApiAuthorizationTests(unittest.TestCase):
             with self.subTest(method=method, path=path):
                 response = self.client.request(method, path, json={} if method == "POST" else None)
                 self.assertEqual(response.status_code, 401, response.text)
+
+    def test_non_admin_cannot_change_delivery_partner_status(self):
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "ordinary-user", "is_admin": False
+        }
+        response = self.client.patch(
+            "/admin/delivery-partners/courier-1/status",
+            json={"status": "suspended"},
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_seller_and_buyer_cannot_self_mark_courier_delivery_complete(self):
         order = {"buyer_id": "buyer-1", "seller_id": "seller-1"}

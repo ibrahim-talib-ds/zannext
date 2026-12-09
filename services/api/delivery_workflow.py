@@ -32,6 +32,10 @@ class DeliveryAssignment(BaseModel):
     delivery_partner_notes: str | None = Field(default=None, max_length=500)
 
 
+class DeliveryPartnerStatusUpdate(BaseModel):
+    status: str = Field(pattern=r"^(approved|suspended|rejected)$")
+
+
 class HandoverCodeSubmission(BaseModel):
     code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 
@@ -85,6 +89,50 @@ def approve_delivery_partner(partner_id: str, user: dict = Depends(get_current_u
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="pending delivery partner application not found")
+        conn.commit()
+    return row
+
+
+@router.patch("/admin/delivery-partners/{partner_id}/status")
+def update_delivery_partner_status(
+    partner_id: str, body: DeliveryPartnerStatusUpdate,
+    user: dict = Depends(get_current_user),
+):
+    """Admin-only approval, rejection, or suspension of a courier account."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="admin only")
+    with get_conn() as conn, conn.cursor() as cur:
+        if body.status in ("suspended", "rejected"):
+            cur.execute(
+                """SELECT COUNT(*) AS active_count FROM orders
+                   WHERE delivery_partner_id = %s
+                     AND delivery_status IN ('accepted', 'picked_up', 'out_for_delivery')""",
+                (partner_id,),
+            )
+            if int(cur.fetchone()["active_count"] or 0) > 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail="courier has an active delivery; resolve it before suspension or rejection",
+                )
+            cur.execute(
+                """UPDATE orders SET delivery_partner_id = NULL, delivery_status = 'requested',
+                          delivery_fee = NULL, delivery_partner_notes = NULL
+                   WHERE delivery_partner_id = %s AND delivery_status = 'assigned'""",
+                (partner_id,),
+            )
+        cur.execute(
+            """UPDATE delivery_partners
+               SET status = %s,
+                   approved_by = CASE WHEN %s = 'approved' THEN %s ELSE approved_by END,
+                   approved_at = CASE WHEN %s = 'approved' THEN now() ELSE approved_at END,
+                   updated_at = now()
+               WHERE user_id = %s
+               RETURNING user_id, status, approved_at, updated_at""",
+            (body.status, body.status, user["id"], body.status, partner_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="delivery partner not found")
         conn.commit()
     return row
 

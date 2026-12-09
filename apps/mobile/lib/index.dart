@@ -1,6 +1,7 @@
 export '/wishlistfovorite/wishlistfovorite_widget.dart' show WishlistfovoriteWidget;
 export '/wishlist_prefe/wishlist_prefe_widget.dart' show WishlistPrefeWidget;
 export 'add_product/add_product_widget.dart';
+export 'admin_delivery_partners/admin_delivery_partners_widget.dart';
 
 // Export pages
 export '/forgot_password/forgot_password_widget.dart' show ForgotPasswordWidget;
