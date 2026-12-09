@@ -15,6 +15,9 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `DELETE` | `/addresses/{address_id}` | addresses | Public | Delete Address |
 | `PATCH` | `/addresses/{address_id}` | addresses | Public | Update Address |
 | `POST` | `/admin/broadcast` | admin | Public | Admin Broadcast |
+| `GET` | `/admin/delivery-partners` | delivery | Public | List Delivery Partner Applications |
+| `PATCH` | `/admin/delivery-partners/{partner_id}/approve` | delivery | Public | Approve Delivery Partner |
+| `PATCH` | `/admin/delivery-partners/{partner_id}/status` | delivery | Public | Update Delivery Partner Status |
 | `GET` | `/admin/orders` | admin | Public | Admin List Orders |
 | `DELETE` | `/admin/orders/{order_id}` | admin | Public | Admin Delete Order |
 | `DELETE` | `/admin/products/{product_id}` | admin | Public | Admin Delete Product |
@@ -57,7 +60,11 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `GET` | `/chats/{chat_id}/messages` | chats | Public | List Chat Messages |
 | `POST` | `/chats/{chat_id}/messages` | chats | Public | Send Chat Message |
 | `POST` | `/chats/{chat_id}/read` | chats | Public | Mark Chat Read |
+| `POST` | `/delivery-partners/apply` | delivery | Public | Apply As Delivery Partner |
+| `GET` | `/delivery-partners/available` | delivery | Public | List Approved Delivery Partners |
+| `GET` | `/delivery/jobs` | delivery | Public | List Delivery Jobs |
 | `GET` | `/health` | general | Public | Health |
+| `GET` | `/images/proxy` | images | Public | Proxy Product Image |
 | `GET` | `/internal/fcm-tokens` | internal | Public | Internal Fcm Tokens |
 | `POST` | `/internal/notify` | notifications | Public | Zannext Internal Notify |
 | `GET` | `/notifications` | notifications | Public | List Notifications |
@@ -71,6 +78,13 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `DELETE` | `/orders/{order_id}` | orders | Public | Hide Order |
 | `GET` | `/orders/{order_id}` | orders | Public | Get Order |
 | `PATCH` | `/orders/{order_id}` | orders | Public | Update Order |
+| `POST` | `/orders/{order_id}/delivery/accept` | delivery | Public | Accept Delivery Job |
+| `POST` | `/orders/{order_id}/delivery/approve-fee` | delivery | Public | Approve Delivery Fee |
+| `POST` | `/orders/{order_id}/delivery/assign` | delivery | Public | Assign Delivery Partner |
+| `POST` | `/orders/{order_id}/delivery/complete` | delivery | Public | Complete Delivery |
+| `GET` | `/orders/{order_id}/delivery/handover-code` | delivery | Public | Get Buyer Handover Code |
+| `POST` | `/orders/{order_id}/delivery/out-for-delivery` | delivery | Public | Mark Out For Delivery |
+| `POST` | `/orders/{order_id}/delivery/pickup` | delivery | Public | Confirm Delivery Pickup |
 | `PATCH` | `/orders/{order_id}/status` | orders | Public | Update Order Status |
 | `GET` | `/products` | products | Public | List Products |
 | `POST` | `/products` | products | Public | Create Product |
@@ -98,24 +112,8 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 | `DELETE` | `/wishlist/{product_id}` | wishlist | Public | Remove From Wishlist |
 | `POST` | `/wishlist/{product_id}` | wishlist | Public | Add To Wishlist |
 
-**Total:** 65 unique paths, 87 operations.
+**Total:** 79 unique paths, 101 operations.
 
 ## Status codes
 
 Common responses include 200 OK, 201 Created, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Validation Error, and 429 Rate Limited. Route-specific schemas and response details are available in `/docs`.
-
-
-## Delivery partner workflow (Zanzibar-first rollout)
-
-ZanNext coordinates a delivery handoff; it does not receive, store, escrow, or transfer buyer/seller funds. The buyer and seller agree the product payment directly. The seller proposes an approved courier and a delivery fee; the buyer must accept that fee before the courier can accept the job.
-
-1. Authenticated user applies: `POST /delivery-partners/apply`.
-2. Administrator reviews applications: `GET /admin/delivery-partners`; approves with `PATCH /admin/delivery-partners/{partner_id}/approve`.
-3. Seller confirms the order, then proposes courier + fee: `POST /orders/{order_id}/delivery/assign`.
-4. Buyer accepts the proposed fee: `POST /orders/{order_id}/delivery/approve-fee`.
-5. Assigned courier views jobs: `GET /delivery/jobs`; accepts, confirms pickup and starts delivery through `POST /orders/{order_id}/delivery/{accept|pickup|out-for-delivery}`.
-6. Buyer retrieves the one-time handover code from `GET /orders/{order_id}/delivery/handover-code`; courier submits it to `POST /orders/{order_id}/delivery/complete`.
-
-Courier accounts require administrator approval. Seller/buyer order-status updates cannot mark a new order as shipped or delivered; completion is restricted to the assigned approved courier and a correct buyer handover code. Handover attempts are capped at five. The current code is shown to the buyer in-app; an SMS/WhatsApp delivery integration is not included yet.
-
-Admins can approve, reject, suspend, or reinstate couriers through `PATCH /admin/delivery-partners/{partner_id}/status` with `{ "status": "approved|rejected|suspended" }`. Suspension/rejection is blocked while the courier has an active accepted/picked-up/out-for-delivery job; unaccepted assignments are released for seller reassignment. The migration `20261209_005_delivery_partner_workflow.sql` must be applied before deploying this API version. Database integration testing against a live PostgreSQL instance is still required. Delivery fee agreement and direct settlement remain between buyer and seller; ZanNext does not guarantee payment or courier performance.
