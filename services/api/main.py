@@ -330,6 +330,9 @@ def list_orders(
     sql = (
         "SELECT id, buyer_id, seller_id, product_id, buyer_name, buyer_phone, "
         "seller_name, product_name, item_images, price, address, status, "
+        "delivery_partner_id, delivery_status, delivery_fee, delivery_fee_currency, "
+        "delivery_partner_notes, delivery_requested_at, delivery_accepted_at, "
+        "delivery_picked_up_at, delivery_completed_at, "
         "hidden_for_buyer, hidden_for_seller, created_at "
         "FROM orders WHERE (buyer_id = %s OR seller_id = %s) "
         "ORDER BY created_at DESC NULLS LAST LIMIT %s OFFSET %s"
@@ -349,6 +352,9 @@ def get_order(order_id: str, user: dict = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="order not found")
         if not user.get("is_admin") and user.get("id") not in (row["buyer_id"], row["seller_id"]):
             raise HTTPException(status_code=403, detail="not allowed to access this order")
+        # The six-digit handover code is visible only to the buyer, never seller/admin.
+        if user.get("id") != row["buyer_id"]:
+            row.pop("handover_code_hash", None)
         return row
 
 
@@ -1505,16 +1511,15 @@ def checkout_cart(body: CartCheckoutRequest, user: dict = Depends(get_current_us
 
 def _allowed_next_order_statuses(current: str, user: dict, order: dict) -> set[str]:
     """Return the state transitions permitted for this order participant."""
-    allowed_statuses = {"pending", "confirmed", "shipped", "delivered", "cancelled"}
     if user.get("is_admin"):
-        return allowed_statuses - {current}
+        return set()
+    # Shipping and delivery completion are exclusively courier workflow transitions.
     seller_transitions = {
         "pending": {"confirmed", "cancelled"},
-        "confirmed": {"shipped", "cancelled"},
+        "confirmed": {"cancelled"},
     }
     buyer_transitions = {
         "pending": {"cancelled"},
-        "shipped": {"delivered"},
     }
     if user.get("id") == order.get("seller_id"):
         return seller_transitions.get(current, set())
@@ -1598,7 +1603,7 @@ def update_order_status(
 
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT buyer_id, seller_id, product_id, status, status_history, total_items "
+            "SELECT buyer_id, seller_id, product_id, status, status_history, total_items, delivery_status "
             "FROM orders WHERE id = %s FOR UPDATE",
             (order_id,),
         )
@@ -1610,6 +1615,8 @@ def update_order_status(
         allowed_next = _allowed_next_order_statuses(current, user, row)
         if requested not in allowed_next:
             raise HTTPException(status_code=409, detail=f"invalid transition: {current} -> {requested}")
+        if requested == "cancelled" and row.get("delivery_status") in ("accepted", "picked_up", "out_for_delivery"):
+            raise HTTPException(status_code=409, detail="contact the assigned courier or support before cancelling an active delivery")
 
         history = list(row["status_history"] or [])
         history.append({
@@ -1619,8 +1626,12 @@ def update_order_status(
         })
 
         cur.execute(
-            "UPDATE orders SET status = %s, status_history = %s WHERE id = %s RETURNING *",
-            (requested, Jsonb(history), order_id),
+            "UPDATE orders SET status = %s, status_history = %s, "
+            "delivery_status = CASE WHEN %s = 'cancelled' AND delivery_status IN ('requested', 'assigned') "
+            "THEN 'cancelled' ELSE delivery_status END, "
+            "delivery_partner_id = CASE WHEN %s = 'cancelled' AND delivery_status IN ('requested', 'assigned') "
+            "THEN NULL ELSE delivery_partner_id END WHERE id = %s RETURNING *",
+            (requested, Jsonb(history), requested, requested, order_id),
         )
         updated = cur.fetchone()
 
@@ -3062,3 +3073,8 @@ def zannext_delete_notification(notification_id: str, user: dict = Depends(get_c
     if deleted == 0:
         raise HTTPException(status_code=404, detail="notification not found")
     return {"ok": True, "deleted": deleted}
+
+
+# Delivery partner routes are kept separate from buyer/seller order status updates.
+from delivery_workflow import router as delivery_router
+app.include_router(delivery_router)

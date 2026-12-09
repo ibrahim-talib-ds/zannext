@@ -667,16 +667,28 @@ class _OrderDetailsWidgetState extends State<OrderDetailsWidget> {
 
   // ── BUYER ACTIONS ──────────────────────────────────────────
   Widget _buyerActions(Map<String, dynamic> o) {
-    return Row(
+    final deliveryStatus = _s(o, ['delivery_status'], 'not_requested');
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        Expanded(
-          child: _outlineBtn(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: FFLocalizations.of(context).getText('od_contact_seller'),
-            onTap: () => _openChat(o),
-          ),
+        _outlineBtn(
+          icon: Icons.chat_bubble_outline_rounded,
+          label: FFLocalizations.of(context).getText('od_contact_seller'),
+          onTap: () => _openChat(o),
         ),
-        const SizedBox(width: 8),
+        if (deliveryStatus == 'requested')
+          _outlineBtn(
+            icon: Icons.local_shipping_outlined,
+            label: 'Accept delivery fee: ${_s(o, ['delivery_fee'], '0')} TZS',
+            onTap: () => _approveDeliveryFee(o),
+          ),
+        if (deliveryStatus == 'out_for_delivery')
+          _outlineBtn(
+            icon: Icons.pin_outlined,
+            label: 'Show handover code',
+            onTap: () => _showHandoverCode(o),
+          ),
         _circleIcon(
           icon: Icons.local_shipping_outlined,
           onTap: () => _openTrackingSheet(o),
@@ -689,6 +701,7 @@ class _OrderDetailsWidgetState extends State<OrderDetailsWidget> {
   Widget _sellerActions(Map<String, dynamic> o) {
     final status = _s(o, ['status']).toLowerCase();
     final delivered = status.contains('deliver') || status.contains('cancel');
+    final deliveryStatus = _s(o, ['delivery_status'], 'not_requested');
     final next = _nextStatus(_s(o, ['status']));
 
     return Column(
@@ -728,11 +741,17 @@ class _OrderDetailsWidgetState extends State<OrderDetailsWidget> {
               ),
             ),
             const SizedBox(width: 8),
-            if (!delivered)
+            if (!delivered && status == 'pending')
+              _circleIcon(
+                icon: Icons.check_circle_outline_rounded,
+                color: kBlue,
+                onTap: () => _setStatus(o, 'confirmed'),
+              ),
+            if (!delivered && status == 'confirmed' && deliveryStatus == 'not_requested')
               _circleIcon(
                 icon: Icons.local_shipping_rounded,
                 color: kBlue,
-                onTap: () => _setStatus(o, next),
+                onTap: () => _requestDelivery(o),
               ),
             if (!delivered) const SizedBox(width: 8),
             if (!delivered)
@@ -765,11 +784,147 @@ class _OrderDetailsWidgetState extends State<OrderDetailsWidget> {
     );
   }
 
+  Future<void> _requestDelivery(Map<String, dynamic> order) async {
+    final orderId = _s(order, ['id']);
+    final feeController = TextEditingController();
+    try {
+      final raw = await zannext_api.ApiClient.get('/delivery-partners/available');
+      final partners = (raw as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      if (!mounted) return;
+      if (partners.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No approved delivery partners are available yet.')),
+        );
+        return;
+      }
+      String selectedId = partners.first['user_id'].toString();
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              20, 20, 20, MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Propose delivery',
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Approved delivery partner'),
+                  items: partners.map((p) => DropdownMenuItem<String>(
+                    value: p['user_id'].toString(),
+                    child: Text(
+                      '${p['display_name'] ?? 'Delivery partner'} • ${p['vehicle_type'] ?? 'Vehicle not specified'}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )).toList(),
+                  onChanged: (value) {
+                    if (value != null) setSheetState(() => selectedId = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: feeController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Delivery fee (TZS)',
+                    hintText: 'Enter the fee agreed with the buyer',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () async {
+                    final fee = double.tryParse(feeController.text.trim());
+                    if (fee == null || fee < 0) return;
+                    try {
+                      await zannext_api.ApiClient.post(
+                        '/orders/$orderId/delivery/assign',
+                        body: {
+                          'delivery_partner_id': selectedId,
+                          'delivery_fee': fee,
+                        },
+                      );
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      await _load();
+                    } catch (e) {
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Could not propose delivery: $e')),
+                      );
+                    }
+                  },
+                  child: const Text('Send fee proposal to buyer'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load delivery partners: $e')),
+      );
+    } finally {
+      feeController.dispose();
+    }
+  }
+
+  Future<void> _approveDeliveryFee(Map<String, dynamic> order) async {
+    try {
+      await zannext_api.ApiClient.post(
+        '/orders/${_s(order, ['id'])}/delivery/approve-fee',
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not approve delivery: $e')),
+      );
+    }
+  }
+
+  Future<void> _showHandoverCode(Map<String, dynamic> order) async {
+    try {
+      final result = await zannext_api.ApiClient.get(
+        '/orders/${_s(order, ['id'])}/delivery/handover-code',
+      ) as Map;
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Handover code'),
+          content: SelectableText(
+            result['code'].toString(),
+            style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Handover code unavailable: $e')),
+      );
+    }
+  }
+
     String _nextStatus(String current) {
     final s = current.toLowerCase().trim();
-    if (s.contains('pend')) return 'confirmed';
-    if (s.contains('confirm')) return 'shipped';
-    return 'delivered';
+    if (s.contains('pend')) return 'Confirm order';
+    if (s.contains('confirm')) return 'Propose courier and delivery fee';
+    return 'Delivery managed by assigned courier';
   }
 
   String _pretty(String s) {

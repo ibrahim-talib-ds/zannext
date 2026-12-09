@@ -10,6 +10,7 @@ export '/order_splash/order_splash_widget.dart' show OrderSplashWidget;
 export '/notification_details/notification_details_widget.dart'
     show NotificationDetailsWidget;
 export '/order_details/order_details_widget.dart' show OrderDetailsWidget;
+export '/delivery_partner/delivery_partner_widget.dart' show DeliveryPartnerWidget;
 export '/order_successiful/order_successiful_widget.dart'
     show OrderSuccessifulWidget;
 export '/wishlist/wishlist_widget.dart' show WishlistWidget;

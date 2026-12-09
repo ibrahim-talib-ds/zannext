@@ -103,3 +103,19 @@ This file is generated from the active FastAPI OpenAPI schema. Do not edit the e
 ## Status codes
 
 Common responses include 200 OK, 201 Created, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Validation Error, and 429 Rate Limited. Route-specific schemas and response details are available in `/docs`.
+
+
+## Delivery partner workflow (Zanzibar-first rollout)
+
+ZanNext coordinates a delivery handoff; it does not receive, store, escrow, or transfer buyer/seller funds. The buyer and seller agree the product payment directly. The seller proposes an approved courier and a delivery fee; the buyer must accept that fee before the courier can accept the job.
+
+1. Authenticated user applies: `POST /delivery-partners/apply`.
+2. Administrator reviews applications: `GET /admin/delivery-partners`; approves with `PATCH /admin/delivery-partners/{partner_id}/approve`.
+3. Seller confirms the order, then proposes courier + fee: `POST /orders/{order_id}/delivery/assign`.
+4. Buyer accepts the proposed fee: `POST /orders/{order_id}/delivery/approve-fee`.
+5. Assigned courier views jobs: `GET /delivery/jobs`; accepts, confirms pickup and starts delivery through `POST /orders/{order_id}/delivery/{accept|pickup|out-for-delivery}`.
+6. Buyer retrieves the one-time handover code from `GET /orders/{order_id}/delivery/handover-code`; courier submits it to `POST /orders/{order_id}/delivery/complete`.
+
+Courier accounts require administrator approval. Seller/buyer order-status updates cannot mark a new order as shipped or delivered; completion is restricted to the assigned approved courier and a correct buyer handover code. Handover attempts are capped at five. The current code is shown to the buyer in-app; an SMS/WhatsApp delivery integration is not included yet.
+
+The migration `20261209_005_delivery_partner_workflow.sql` must be applied before deploying this API version. Database integration testing against a live PostgreSQL instance is still required. Delivery fee agreement and direct settlement remain between buyer and seller; ZanNext does not guarantee payment or courier performance.

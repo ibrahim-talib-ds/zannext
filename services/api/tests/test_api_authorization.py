@@ -180,11 +180,47 @@ class ApiAuthorizationTests(unittest.TestCase):
         seller = {"id": "seller-1", "is_admin": False}
         buyer = {"id": "buyer-1", "is_admin": False}
         self.assertEqual(_allowed_next_order_statuses("pending", seller, order), {"confirmed", "cancelled"})
-        self.assertEqual(_allowed_next_order_statuses("shipped", buyer, order), {"delivered"})
+        self.assertEqual(_allowed_next_order_statuses("shipped", buyer, order), set())
         self.assertEqual(_allowed_next_order_statuses("pending", buyer, order), {"cancelled"})
         with self.assertRaises(HTTPException) as raised:
             _allowed_next_order_statuses("pending", {"id": "other-user", "is_admin": False}, order)
         self.assertEqual(raised.exception.status_code, 403)
+
+    def test_delivery_workflow_requires_authentication(self):
+        requests = [
+            ("POST", "/delivery-partners/apply"),
+            ("GET", "/delivery/jobs"),
+            ("GET", "/admin/delivery-partners"),
+            ("PATCH", "/admin/delivery-partners/courier-1/approve"),
+            ("POST", "/orders/order-1/delivery/assign"),
+            ("POST", "/orders/order-1/delivery/approve-fee"),
+            ("POST", "/orders/order-1/delivery/accept"),
+            ("POST", "/orders/order-1/delivery/pickup"),
+            ("POST", "/orders/order-1/delivery/out-for-delivery"),
+            ("POST", "/orders/order-1/delivery/complete"),
+            ("GET", "/orders/order-1/delivery/handover-code"),
+        ]
+        for method, path in requests:
+            with self.subTest(method=method, path=path):
+                response = self.client.request(method, path, json={} if method == "POST" else None)
+                self.assertEqual(response.status_code, 401, response.text)
+
+    def test_seller_and_buyer_cannot_self_mark_courier_delivery_complete(self):
+        order = {"buyer_id": "buyer-1", "seller_id": "seller-1"}
+        seller = {"id": "seller-1", "is_admin": False}
+        buyer = {"id": "buyer-1", "is_admin": False}
+        self.assertEqual(_allowed_next_order_statuses("confirmed", seller, order), {"cancelled"})
+        self.assertEqual(_allowed_next_order_statuses("shipped", buyer, order), set())
+        self.assertEqual(_allowed_next_order_statuses("out_for_delivery", buyer, order), set())
+
+    def test_delivery_fee_and_handover_code_validation(self):
+        from delivery_workflow import DeliveryAssignment, HandoverCodeSubmission
+        self.assertEqual(DeliveryAssignment(delivery_partner_id="courier-1", delivery_fee=2500).delivery_fee, 2500)
+        with self.assertRaises(Exception):
+            DeliveryAssignment(delivery_partner_id="courier-1", delivery_fee=-1)
+        self.assertEqual(HandoverCodeSubmission(code="012345").code, "012345")
+        with self.assertRaises(Exception):
+            HandoverCodeSubmission(code="1234")
 
     def test_global_rate_limit_middleware_is_registered(self):
         self.assertTrue(any(item.cls.__name__ == "SlowAPIMiddleware" for item in app.user_middleware))

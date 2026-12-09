@@ -133,6 +133,13 @@ class _ProfileWidgetState extends State<ProfileWidget> {
                           onTap: () => context.pushNamed(OrderDetailsWidget.routeName),
                         ),
                         _tile(
+                          icon: Icons.delivery_dining_outlined,
+                          title: FFLocalizations.of(context).languageCode == 'sw'
+                              ? 'Mshirika wa usafirishaji'
+                              : 'Delivery partner',
+                          onTap: () => context.pushNamed(DeliveryPartnerWidget.routeName),
+                        ),
+                        _tile(
                           icon: Icons.favorite_border_rounded,
                           title: FFLocalizations.of(context).getText('profile_my_favorites'),
                           onTap: () => context.pushNamed(WishlistWidget.routeName),
